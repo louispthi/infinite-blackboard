@@ -1,34 +1,30 @@
 # Publishing the blackboard
 
-Push to `main` to publish to https://louispthibault.com/. Check the
-[deployment log](https://github.com/louispthi/infinite-blackboard/actions/workflows/deploy.yml)
-for the result. To retry after fixing access, select **Run workflow** on
-`main`. To roll back, revert the offending commit and push the revert to
-`main`. Older workflow runs cannot deploy over newer commits.
+[Deploy blackboard](https://github.com/louispthi/infinite-blackboard/actions/workflows/deploy.yml) runs on pull requests into `main`, pushes to `main`, and manual runs. Only the latest commit on `main` can publish. Pull requests run checks without the deployment job.
 
-The workflow checks JavaScript syntax and packages root HTML, CSS, JS and
-PDF files and the contents of `assets/`. Keep private material out of this
-public repository. Add other public file types to the packaging step when
-needed. Uploads overwrite matching files in `~/public_html` with mode
-`644`. Files removed or renamed in Git remain online until removed in N0C.
-The workflow leaves `.well-known` alone. It checks the live homepage against
-the commit after upload.
+## Production access
 
-## SSH access
-
-Use a dedicated Ed25519 key pair without a passphrase. In PlanetHoster
-N0C, add the **public** key under **Files → SSH keys**. Set two GitHub
-[repository Actions secrets](https://github.com/louispthi/infinite-blackboard/settings/secrets/actions):
+Use the GitHub `production` environment with **Selected branches and tags** limited to the branch `main`. Store both secrets in that environment. Remove any repository-level copies so other jobs cannot use them.
 
 - `PH_USER` holds the N0C SSH username.
-- `PH_DEPLOY_KEY` holds the entire OpenSSH private key including the
-  BEGIN and END lines.
+- `PH_DEPLOY_KEY` holds a dedicated OpenSSH private key including the BEGIN and END lines. Only the public half belongs in N0C under **Files → SSH keys**.
 
-The server's public host key is pinned in the workflow. If the host changes,
-confirm the new hostname and key through the authenticated PlanetHoster
-panel before updating the workflow. Never disable host verification.
+The server’s public host key is pinned in the workflow. Verify any replacement through the authenticated PlanetHoster panel. The account needs Python 3.6+ with zipfile and fcntl, and a writable home directory on the same filesystem as `public_html`.
 
-The deployment key grants hosting account access. Limit repository write
-access and review workflow changes before merging. To rotate keys, add the
-new public key in N0C, update the secret, run the workflow, then revoke the
-old key in N0C. Revoke a compromised key immediately.
+The key grants hosting account access. Restrict write access, protect `main` against deletion and force pushes, and require pull requests and **Blackboard tests**. Review workflow and deployment script changes before merging. For a solo project, a pull request rule can require checks without requiring a second reviewer.
+
+To rotate the key, add the new public key in N0C, update the environment secret, run the workflow and then revoke the old key in N0C. Revoke compromised keys immediately.
+
+## What gets published
+
+The runner packages tracked root HTML, CSS, JS and PDF files plus `assets/`. Keep private material out of this public repository. The runner sends a ZIP over SSH on port 5022. No archive is placed in the public directory.
+
+The server locks the deployment, checks the archive digest, stages files outside the document root and backs up changed files. It replaces files individually with mode `644`, putting the homepage last. This avoids partial file writes, although a visitor could see a mix of versions during the switch. The last confirmed manifest lives in `~/.blackboard-deploy/files.json`.
+
+Files removed from Git are removed from the site only if recorded in the previous manifest and unchanged on the server. A manually modified obsolete file stops the release for review. Other untracked files and `.well-known` are left alone. The first managed release establishes the manifest.
+
+## Verify or recover
+
+The server checks every published file against the staged content. GitHub then checks each file and the homepage over HTTPS before confirming. A failed verification, timeout waiting for confirmation or ordinary disconnect triggers restoration of the files changed in that run.
+
+Check the Actions log after a failure. Resolve the cause and select **Run workflow** on `main` to retry. For a regression after a successful deployment, revert the offending change in a pull request and merge it. Do not rerun a stale commit. A server crash or hard kill can interrupt restoration. Check the live files and redeploy the last known good content through `main` if needed.
