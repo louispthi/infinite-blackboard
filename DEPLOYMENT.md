@@ -9,7 +9,7 @@ Use the GitHub `production` environment with **Selected branches and tags** limi
 - `PH_USER` holds the N0C SSH username.
 - `PH_DEPLOY_KEY` holds a dedicated OpenSSH private key including the BEGIN and END lines. Only the public half belongs in N0C under **Files → SSH keys**.
 
-The server’s public host key is pinned in the workflow. Verify any replacement through the authenticated PlanetHoster panel. The account needs Python 3.6+ with zipfile and fcntl, and a writable home directory on the same filesystem as `public_html`.
+The server’s public host key is pinned in the workflow. Verify any replacement through the authenticated PlanetHoster panel. The account needs the N0C Python 3.12 runtime at `/opt/alt/python312/bin/python3`, and a writable home directory on the same filesystem as `public_html`.
 
 The key grants hosting account access. Restrict write access, protect `main` against deletion and force pushes, and require pull requests and **Blackboard tests**. Review workflow and deployment script changes before merging. For a solo project, a pull request rule can require checks without requiring a second reviewer.
 
