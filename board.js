@@ -412,6 +412,43 @@ function nestedFigure(id, size) {
     }),
   );
 }
+// Keep a stroke in the frame where it started. Never rewrite its points on
+// resize: undo, redo and saved marks can then share the same transformation.
+function inkAnchor(x, y) {
+  if (underneath) return null;
+  let id;
+  if (nearLandmark('symmetry', x, y, 102, 58)) id = 'symmetry';
+  else if (nearLandmark('forbidden', x, y, 115, 76)) id = 'forbidden';
+  else if (nearStory(x, y)) id = 'cities';
+  else if (!signpostAt(x, y)) {
+    id = stops.find((key) => {
+      const [w, h] = sizes[key];
+      return nearLandmark(key, x, y, w * 0.53, h * 0.57);
+    });
+  }
+  if (!id) return null;
+  const anchor = { id, ...places[id] };
+  if (id === 'cities') {
+    const [u, v] = local(id, x, y);
+    anchor.row = Number((narrow ? v : u) > 0);
+    anchor.folded = narrow;
+  }
+  return anchor;
+}
+
+function alignInk(anchor) {
+  const next = places[anchor.id];
+  inkPen.translate(next.x, next.y);
+  inkPen.rotate(next.angle);
+  inkPen.scale(next.size / anchor.size, next.size / anchor.size);
+  if (anchor.id === 'cities' && anchor.folded !== narrow) {
+    const [x, y] = cityRows[anchor.row];
+    inkPen.translate(narrow ? x : -x, narrow ? y : -y);
+  }
+  inkPen.rotate(-anchor.angle);
+  inkPen.translate(-anchor.x, -anchor.y);
+}
+
 function drawInk() {
   if (!strokes.length) return;
   inkPen.setTransform(1, 0, 0, 1, 0, 0);
@@ -419,6 +456,8 @@ function drawInk() {
   inkPen.setTransform(pen.getTransform());
   inkPen.lineJoin = inkPen.lineCap = 'round';
   for (const mark of strokes) {
+    inkPen.save();
+    if (mark.anchor) alignInk(mark.anchor);
     inkPen.globalCompositeOperation = mark.erase ? 'destination-out' : 'source-over';
     inkPen.strokeStyle = mark.color;
     inkPen.lineWidth = mark.width;
@@ -427,6 +466,7 @@ function drawInk() {
     inkPen.moveTo(x - 0.005 * mark.width, y);
     for (const point of mark.points) inkPen.lineTo(...point);
     inkPen.stroke();
+    inkPen.restore();
   }
   pen.save();
   pen.resetTransform();
@@ -759,6 +799,7 @@ function beginPointer(e) {
     updateHistoryButtons();
     drag.unlock = tool === 'erase' && crossesSecret(point, point);
     strokes.push({
+      anchor: inkAnchor(...point),
       points: [point],
       color: chalks[color],
       width: (tool === 'erase' ? 32 : 3.4) / zoom(),
@@ -1004,8 +1045,13 @@ $('#colors').innerHTML = Object.entries(chalks)
   .join('');
 selectTool(tool);
 translate();
-syncInk();
 resize();
+// Old saves contain only world coordinates. Infer their frame once, using
+// the first layout available. Explicit null anchors stay on the free board.
+for (const mark of strokes) {
+  if (mark.anchor === undefined) mark.anchor = inkAnchor(...mark.points[0]);
+}
+syncInk();
 window.addEventListener('resize', resize);
 new ResizeObserver(() => {
   if (!active || mcBack) return;
