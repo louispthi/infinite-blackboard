@@ -7,6 +7,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import zipfile
+from urllib.parse import quote
 
 
 def files():
@@ -19,10 +20,10 @@ def files():
 
 def verify(item):
     name, content = item
-    url = 'https://louispthibault.com/' + name
+    url = 'https://louispthibault.com/' + quote(name)
     live = subprocess.check_output(['curl', '--fail', '--silent', '--show-error',
                                     '--retry', '2', '--max-time', '10', '--retry-max-time', '20',
-                                    url + '?deploy=' + os.environ['GITHUB_RUN_ID']])
+                                    url + '?deploy=' + os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT']])
     if live != content:
         raise RuntimeError('Live file mismatch: ' + url)
 
@@ -35,7 +36,7 @@ def publish(ssh):
             archive.writestr(name, data)
     package = buffer.getvalue()
     server = Path(__file__).with_name('release.py').read_text()
-    command = shlex.join(['python3', '-c', server, str(len(package)), hashlib.sha256(package).hexdigest()])
+    command = shlex.join(['/opt/alt/python312/bin/python3', '-I', '-c', server, str(len(package)), hashlib.sha256(package).hexdigest()])
     with subprocess.Popen(ssh + [command], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as remote:
         remote.stdin.write(package)
         remote.stdin.flush()
