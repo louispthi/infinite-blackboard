@@ -32,20 +32,20 @@ jobs:
             tar --create --mode=0644 --file="$RUNNER_TEMP/site.tar" --null --files-from=-
           tar -tf "$RUNNER_TEMP/site.tar"
       - name: Publish to PlanetHoster
-        id: publish
         shell: bash
         env:
           DEPLOY_KEY: ${{ secrets.PH_DEPLOY_KEY }}
           SSH_USER: ${{ secrets.PH_USER }}
-          KNOWN_HOST: ${{ secrets.PH_KNOWN_HOST }}
+          KNOWN_HOST: '[node5-ca.n0c.com]:5022 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHCMDxRK58bBB3i1Dc4zHuHg4NVKQWMgT/0eQzHvcWts'
         run: |
-          if [[ -z "$DEPLOY_KEY" || -z "$SSH_USER" || -z "$KNOWN_HOST" ]]; then
-            echo "::warning::Deployment skipped. Set PH_DEPLOY_KEY, PH_USER and PH_KNOWN_HOST."
-            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
-            exit 0
+          if [[ -z "$DEPLOY_KEY" || -z "$SSH_USER" ]]; then
+            echo "::error::Set PH_DEPLOY_KEY and PH_USER in repository Actions secrets."
+            exit 1
           fi
-          [[ "$KNOWN_HOST" =~ ^\[([a-zA-Z0-9.-]+)\]:5022[[:space:]]ssh-ed25519[[:space:]] ]]
-          host=${BASH_REMATCH[1]}
+          # A rerun of an old workflow must not roll production back.
+          current=$(git ls-remote https://github.com/louispthi/infinite-blackboard.git refs/heads/main | cut -f1)
+          [[ "$current" == "$GITHUB_SHA" ]] || { echo "::error::Deploy the latest main commit."; exit 1; }
+          host=node5-ca.n0c.com
           [[ "$SSH_USER" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]
           umask 077
           keys=$(mktemp -d)
@@ -63,8 +63,6 @@ jobs:
               umask 022
               tar -xf - --no-same-owner --no-same-permissions
             ' < "$RUNNER_TEMP/site.tar"
-          echo "published=true" >> "$GITHUB_OUTPUT"
       - name: Verify live homepage
-        if: steps.publish.outputs.published == 'true'
         run: |
           curl -fsSL --retry 3 "https://louispthibault.com/?deploy=$GITHUB_SHA" | cmp - index.html
