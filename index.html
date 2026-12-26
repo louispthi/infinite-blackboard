@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#162321" />
+    <meta
+      name="description"
+      content="Louis-Philippe Thibault, PhD in mathematics and Engineering Manager in Applied Machine Learning at Shopify. Explore a blackboard of quivers, ranking and auctions."
+    />
+    <title>Louis-Philippe Thibault — Blackboard</title>
+    <link rel="canonical" href="https://louispthibault.com/" />
+    <link rel="icon" type="image/png" href="assets/mark.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="content.js"></script>
+    <script defer src="drawings.js"></script>
+    <script defer src="experiments.js"></script>
+    <script defer src="beyond.js"></script>
+    <script defer src="mckay.js"></script>
+    <script defer src="assets/wukong-weights.js"></script>
+    <script defer src="wukong.js"></script>
+    <script defer src="puzzles.js"></script>
+    <script defer src="play.js"></script>
+    <script defer src="flow.js"></script>
+    <script defer src="board.js"></script>
+  </head>
+  <body>
+    <div id="slate"></div>
+    <main>
+      <h1 class="sr">Louis-Philippe Thibault</h1>
+      <p class="sr" id="role">Engineering Manager, Applied ML at Shopify. PhD in Mathematics.</p>
+      <canvas id="board" tabindex="0" aria-describedby="role"></canvas>
+      <div id="hint" hidden></div>
+    </main>
+    <header>
+      <button class="signature" data-action="home">LPT</button>
+      <nav>
+        <button data-action="about" data-i18n="about"></button>
+        <button data-action="papers" data-i18n="papers" class="wide"></button>
+        <a data-cv download><i data-icon="download"></i> CV</a>
+        <button data-action="contact"><i data-icon="link"></i><span data-i18n="contact"></span></button>
+        <span class="divide"></span>
+        <div id="lang">
+          <button lang="en" data-language="en">EN</button>
+          <span>/</span>
+          <button lang="fr" data-language="fr">FR</button>
+        </div>
+      </nav>
+    </header>
+    <div class="tools">
+      <button data-action="map" id="map" class="glass">
+        <i data-icon="map"></i><span data-i18n="map"></span>
+      </button>
+      <div id="tray" class="glass" role="group">
+        <button data-action="hand" aria-pressed="true"><i data-icon="hand"></i></button>
+        <button data-action="draw" aria-pressed="false"><i data-icon="pen"></i></button>
+        <button data-action="erase" aria-pressed="false"><i data-icon="eraser"></i></button>
+        <span class="divide"></span>
+        <div id="colors"></div>
+        <span class="divide"></span>
+        <button data-action="undo" disabled><i data-icon="undo"></i></button>
+        <button data-action="redo" disabled><i data-icon="redo"></i></button>
+      </div>
+      <div class="glass" id="view">
+        <button data-action="minus"><i data-icon="minus"></i></button>
+        <button data-action="reset" id="scale">100%</button>
+        <button data-action="plus"><i data-icon="plus"></i></button>
+        <span class="divide"></span>
+        <button data-action="home"><i data-icon="focus"></i></button>
+      </div>
+    </div>
+    <section id="lab" aria-labelledby="lab-name" hidden></section>
+    <button class="glass" id="restore" data-action="restore" hidden>
+      <i data-icon="left"></i><span data-i18n="restore"></span>
+    </button>
+    <dialog aria-labelledby="sheet-name">
+      <button class="close" data-action="close"><i data-icon="close"></i></button>
+      <div id="sheet"></div>
+    </dialog>
+    <dialog id="ade" aria-labelledby="ade-title">
+      <canvas id="symmetry" tabindex="0"></canvas>
+      <div class="ade-nav">
+        <button class="pill" id="ade-back"></button>
+        <button class="pill" id="ade-sound" aria-pressed="false"></button>
+        <button class="pill" id="ade-info" aria-controls="ade-notes" aria-expanded="false">?</button>
+      </div>
+      <h2 id="ade-title"></h2>
+      <button id="ade-ring" hidden></button>
+      <div id="ade-notes" role="region" aria-labelledby="ade-info" tabindex="0" hidden></div>
+      <div id="ade-switch" class="glass"></div>
+      <span id="ade-live" role="status" class="sr"></span>
+    </dialog>
+    <noscript
+      >Louis-Philippe Thibault · Engineering Manager, Applied ML, Shopify · PhD in Mathematics.
+      <a href="Louis-Philippe-Thibault-EN.pdf">CV (EN)</a> ·
+      <a href="Louis-Philippe-Thibault-FR.pdf">CV (FR)</a> ·
+      <a href="mailto:louis@louispthibault.com">louis@louispthibault.com</a> ·
+      <a href="https://www.linkedin.com/in/lpthibault/">LinkedIn</a>
+    </noscript>
+  </body>
+</html>
