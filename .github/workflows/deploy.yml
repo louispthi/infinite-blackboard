@@ -1,0 +1,70 @@
+name: Deploy blackboard
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: planethoster-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.repository == 'louispthi/infinite-blackboard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate and package the static site
+        shell: bash
+        run: |
+          test -s index.html
+          test -s style.css
+          if find . -type l -print -quit | grep -q .; then exit 1; fi
+          for file in *.js assets/*.js; do node --check "$file"; done
+          # Only ship website files. Exclude Git metadata and CI configuration.
+          git ls-files -z -- ':(top,glob)*.html' ':(top,glob)*.css' ':(top,glob)*.js' ':(top,glob)*.pdf' 'assets/' |
+            tar --create --mode=0644 --file="$RUNNER_TEMP/site.tar" --null --files-from=-
+          tar -tf "$RUNNER_TEMP/site.tar"
+      - name: Publish to PlanetHoster
+        id: publish
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.PH_DEPLOY_KEY }}
+          SSH_USER: ${{ secrets.PH_USER }}
+          KNOWN_HOST: ${{ secrets.PH_KNOWN_HOST }}
+        run: |
+          if [[ -z "$DEPLOY_KEY" || -z "$SSH_USER" || -z "$KNOWN_HOST" ]]; then
+            echo "::warning::Deployment skipped. Set PH_DEPLOY_KEY, PH_USER and PH_KNOWN_HOST."
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
+            exit 0
+          fi
+          [[ "$KNOWN_HOST" =~ ^\[([a-zA-Z0-9.-]+)\]:5022[[:space:]]ssh-ed25519[[:space:]] ]]
+          host=${BASH_REMATCH[1]}
+          [[ "$SSH_USER" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]
+          umask 077
+          keys=$(mktemp -d)
+          trap 'rm -f "$keys/id" "$keys/hosts"; rmdir "$keys"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$keys/id"
+          unset DEPLOY_KEY
+          printf '%s\n' "$KNOWN_HOST" > "$keys/hosts"
+          ssh -p 5022 -i "$keys/id" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$keys/hosts" \
+            -o ConnectTimeout=15 "$SSH_USER@$host" '
+              set -eu
+              cd "$HOME/public_html"
+              test -f index.html
+              test ! -L assets
+              umask 022
+              tar -xf - --no-same-owner --no-same-permissions
+            ' < "$RUNNER_TEMP/site.tar"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+      - name: Verify live homepage
+        if: steps.publish.outputs.published == 'true'
+        run: |
+          curl -fsSL --retry 3 "https://louispthibault.com/?deploy=$GITHUB_SHA" | cmp - index.html
