@@ -10,8 +10,37 @@ permissions:
   contents: read
 
 jobs:
+  security:
+    name: Security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan all refs, tracked files and the unpacked deployment ZIP
+        run: |
+          sh scripts/install-gitleaks.sh "$RUNNER_TEMP/bin"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          python3 scripts/security.py ci
+          python3 tests/security_checks.py
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Static analysis of the browser, backend and deployment scripts
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sast"
+          "$RUNNER_TEMP/sast/bin/pip" install --quiet semgrep==1.190.0
+          "$RUNNER_TEMP/sast/bin/semgrep" scan --metrics=off --disable-version-check --strict --error --quiet --config scripts/security-rules.yml --json-output "$RUNNER_TEMP/sast.json" . > /dev/null || {
+            test -s "$RUNNER_TEMP/sast.json" || exit 1
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print([(r["check_id"], r["path"], r["start"]["line"]) for r in d["results"]], [e["type"] for e in d["errors"]])' "$RUNNER_TEMP/sast.json"
+            exit 1
+          }
+
   checks:
-    name: Blackboard tests
+    needs: security
+    name: Board and release tests
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -24,16 +53,60 @@ jobs:
           test -s index.html
           test -s style.css
           if find . -type l -print -quit | grep -q .; then exit 1; fi
-          for file in *.js assets/*.js; do node --check "$file"; done
+          for file in *.js assets/*.js; do node --check "$file" 2>/dev/null || { echo "Syntax error in $file"; exit 1; }; done
           python3 -m unittest discover -s tests -v
       - name: Check mobile and desktop in Chrome
         run: |
           python3 -m venv "$RUNNER_TEMP/browser"
           "$RUNNER_TEMP/browser/bin/pip" install playwright==1.56.0
-          "$RUNNER_TEMP/browser/bin/python" tests/browser.py
+          python3 -c 'from scripts.publish import files, make_package; import io, zipfile, sys; zipfile.ZipFile(io.BytesIO(make_package(files()))).extractall(sys.argv[1])' "$RUNNER_TEMP/site"
+          cd "$RUNNER_TEMP/site"
+          "$RUNNER_TEMP/browser/bin/python" "$GITHUB_WORKSPACE/tests/browser.py"
+
+  analytics:
+    needs: security
+    name: Analytics review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Start disposable demo and run consent and dashboard tests
+        env:
+          REVIEW_DIR: review/screenshots
+        run: |
+          docker compose up -d --build --wait
+          curl --fail --retry 20 --retry-all-errors --retry-delay 1 http://localhost:8090/ -o /dev/null
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.56.0
+          "$RUNNER_TEMP/browser/bin/python" tests/analytics.py
+      - name: Package local copy for Mac, Linux or Windows
+        if: github.event_name == 'pull_request'
+        run: git archive --format=zip --output=review/local-blackboard.zip HEAD
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: blackboard-review
+          path: review/
+          retention-days: 14
+      - name: Stop disposable preview
+        if: always()
+        run: docker compose down
+
+  required:
+    name: Blackboard tests
+    needs: [security, checks, analytics]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful security, board and analytics checks
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: python3 -c 'import json,os,sys; sys.exit(json.loads(os.environ["RESULTS"]) != ["success"]*3)'
 
   deploy:
-    needs: checks
+    needs: required
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'louispthi/infinite-blackboard'
     environment: production
     concurrency:

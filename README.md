@@ -23,7 +23,9 @@ Chalk marks and language preferences are saved in this browser’s local storage
 
 ## Run locally
 
-The site uses HTML, CSS, JavaScript and Canvas. No build step is required.
+For the full board, optional **Memory** feature and private dashboard, follow the [local review and cookie guide](analytics/README.md). With Docker Desktop running, use `docker compose up -d --build --wait` in the checkout. Open [localhost:8090](http://localhost:8090/) and [the demo dashboard](http://localhost:8090/observatory.html) with demo key `chalk`. Run `docker compose down` to discard test data.
+
+For the board alone, no build step is required. This static server cannot run PHP or analytics.
 
 ```sh
 git clone https://github.com/louispthi/infinite-blackboard.git
@@ -42,6 +44,8 @@ Open [localhost:3000](http://localhost:3000/). The local server serves the whole
 | `board.js`, `drawings.js` | Camera, gesture handling, chalk and diagram layout |
 | `experiments.js`, `flow.js`, `puzzles.js`, `play.js` | Interactive exhibits and games |
 | `mckay.js`, `wukong.js`, `beyond.js` | Additional explorations |
+| `memory.js`, `insights.php`, `observatory.*` | Opt-in, ingestion and owner reports |
+| `analytics/` | Database schema, demo, SQL examples, retention and [PlanetHoster setup](analytics/README.md#planethoster-launch-checklist) |
 | `assets/` | Fonts, font licenses, textures and model weights |
 
 ## Run the checks
@@ -62,4 +66,6 @@ The browser suite starts a temporary local server and tests desktop and phone la
 
 ## Publish
 
-Open a pull request into `main`. GitHub Actions runs **Blackboard tests** before deployment. A successful push to `main` publishes the website to PlanetHoster. See [DEPLOYMENT.md](DEPLOYMENT.md) for access, file selection and recovery.
+Set up the [pre-commit secret check](SECURITY.md) before making local commits.
+
+Open a pull request into `main`. GitHub Actions requires **Blackboard tests**, which combines security, release and analytics checks. The PR artifact includes screenshots and a runnable local copy. A successful push to `main` publishes the website to PlanetHoster. See [DEPLOYMENT.md](DEPLOYMENT.md) for access, file selection and recovery.

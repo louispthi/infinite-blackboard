@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'"
+    />
+    <title>Board observatory · Louis-Philippe Thibault</title>
+    <link rel="stylesheet" href="observatory.css" />
+    <script defer src="observatory.js"></script>
+  </head>
+  <body>
+    <section id="lock">
+      <form id="login">
+        <small>LOUIS-PHILIPPE THIBAULT &nbsp; / &nbsp; PRIVATE</small>
+        <h1>Board observatory</h1>
+        <label for="key">Owner key</label>
+        <input id="key" type="password" required autocomplete="current-password" />
+        <button>Open notebook ↗</button>
+        <p id="error" role="alert"></p>
+        <a href="/">← Back to the board</a>
+      </form>
+    </section>
+    <main hidden>
+      <header>
+        <div class="brand">
+          <svg
+            width="39"
+            height="38"
+            viewBox="0 0 40 40"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+          >
+            <ellipse cx="20" cy="20" rx="19" ry="9" transform="rotate(-35 20 20)" />
+            <circle cx="20" cy="20" r="4" fill="currentColor" />
+            <circle cx="32" cy="8" r="3" fill="#dd8156" stroke="none" /></svg
+          >Board observatory
+        </div>
+        <span id="demo" hidden>Demo · synthetic + local</span><a href="/">Open board ↗</a
+        ><button id="logout">Sign out</button>
+      </header>
+      <nav aria-label="Reports">
+        <button data-tab="overview">Overview</button><button data-tab="exploration">Exploration</button
+        ><button data-tab="retention">Retention</button><button data-tab="journeys">Journeys</button>
+      </nav>
+      <div class="heading">
+        <div>
+          <small>CONSENTED BROWSERS &nbsp; / &nbsp; UTC</small>
+          <h1 id="title">Overview</h1>
+        </div>
+        <form id="range">
+          <select id="days" aria-label="Date range">
+            <option value="7">Last 7 days</option>
+            <option value="30" selected>Last 30 days</option>
+            <option value="90">Last 90 days</option>
+            <option value="0">Custom dates</option>
+          </select>
+          <input id="from" type="date" aria-label="From" required />–<input
+            id="to"
+            type="date"
+            aria-label="Through"
+            required
+          /><button>Apply</button>
+        </form>
+      </div>
+      <p id="status" role="status"></p>
+      <div id="report"></div>
+      <details id="guide">
+        <summary>How to read these measures</summary>
+        <p>
+          A visitor is one observed browser cookie. Returning means activity from a browser first seen before
+          the selected range. A session is a chain of accepted event batches separated by less than 30
+          minutes. Session counts include any session with events in range.
+        </p>
+        <p>
+          Daily, weekly and monthly active counts cover 1, 7 and 30 UTC dates ending on the chart date,
+          including lookback before the selected start. Today is partial. Page counts include the first opt-in
+          partway through a visit. Active seconds are estimates from focused windows with input within 30
+          seconds. Device and source labels are estimates.
+        </p>
+        <p>
+          Clearing cookies, expiry, blocked requests, withdrawals and different browsers break continuity.
+          Erasure and the 90-day cutoff also change historic totals. These measures describe consenting
+          browsers only. No identity matching or extrapolation to all readers.
+        </p>
+      </details>
+      <footer>Infinite Blackboard &nbsp; / &nbsp; V1 <span>90-day observation window</span></footer>
+    </main>
+    <dialog id="detail">
+      <form method="dialog"><button aria-label="Close">×</button></form>
+      <article></article>
+    </dialog>
+  </body>
+</html>

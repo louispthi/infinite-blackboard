@@ -2,8 +2,10 @@
 
 const $ = (selector) => document.querySelector(selector);
 const all = (selector) => document.querySelectorAll(selector);
+const atlasMode = window.parent !== window && location.hash === '#atlas';
 const settings = {
   read(key, fallback) {
+    if (atlasMode) return fallback;
     try {
       return JSON.parse(localStorage.getItem('lpt.' + key)) ?? fallback;
     } catch {
@@ -11,6 +13,7 @@ const settings = {
     }
   },
   write(key, value) {
+    if (atlasMode) return;
     try {
       localStorage.setItem('lpt.' + key, JSON.stringify(value));
     } catch {
@@ -234,6 +237,7 @@ function biography() {
     ${history.map(([date, title, text]) => `<div class="row"><small>${date}</small><span>${title}<small>${text}</small></span></div>`).join('')}`;
 }
 function openSheet(key) {
+  if (['contact','papers','about','map'].includes(key)) window.boardStats?.open(key);
   const dialog = $('dialog');
   const sheet = $('#sheet');
   const heading = `<h2 id="sheet-name">${label(key)}</h2>`;

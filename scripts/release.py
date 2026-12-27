@@ -17,8 +17,9 @@ def digest(path):
 def site_file(root, name):
     parts = name.split('/')
     if (not name or any(not p or p.startswith('.') for p in parts)
-            or (len(parts) > 1 and parts[0] != 'assets')
-            or (len(parts) == 1 and not name.endswith(('.html', '.css', '.js', '.pdf')))):
+            or (len(parts) > 1 and (parts[0] != 'assets' or not name.lower().endswith(
+                ('.js', '.png', '.webp', '.woff2', '.txt', '.jpg', '.svg'))))
+            or (len(parts) == 1 and name != 'insights.php' and not name.endswith(('.html', '.css', '.js', '.pdf')))):
         raise ValueError('Invalid site file: ' + name)
     path = root
     for part in parts:

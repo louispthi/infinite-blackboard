@@ -23,6 +23,7 @@
     <script defer src="play.js"></script>
     <script defer src="flow.js"></script>
     <script defer src="board.js"></script>
+    <script defer src="memory.js"></script>
   </head>
   <body>
     <div id="slate"></div>
@@ -90,6 +91,13 @@
       <div id="ade-switch" class="glass"></div>
       <span id="ade-live" role="status" class="sr"></span>
     </dialog>
+    <button id="remember" hidden aria-haspopup="dialog">
+      <svg viewBox="0 0 40 36" width="34" height="31" fill="none" aria-hidden="true">
+        <ellipse cx="20" cy="18" rx="18" ry="9" transform="rotate(-34 20 18)" stroke="currentColor" stroke-width="1.4" stroke-dasharray="19 3 2 3 42 6"/>
+        <circle cx="20" cy="18" r="3" fill="currentColor"/><circle cx="31" cy="5.6" r="2.1" fill="#95e5c8"/>
+      </svg><span></span>
+    </button>
+    <dialog id="memory" aria-labelledby="memoryTitle"></dialog>
     <noscript
       >Louis-Philippe Thibault · Engineering Manager, Applied ML, Shopify · PhD in Mathematics.
       <a href="Louis-Philippe-Thibault-EN.pdf">CV (EN)</a> ·

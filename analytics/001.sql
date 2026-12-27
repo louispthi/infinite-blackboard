@@ -1,0 +1,49 @@
+-- MySQL 8 / MariaDB 10.6+. Times are UTC Unix seconds.
+CREATE TABLE IF NOT EXISTS visitors (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  alias CHAR(16) NOT NULL UNIQUE,
+  consent_version SMALLINT NOT NULL,
+  created BIGINT NOT NULL,
+  expires BIGINT NOT NULL,
+  INDEX (expires)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  visitor_id BIGINT UNSIGNED NOT NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  started BIGINT NOT NULL,
+  last_seen BIGINT NOT NULL,
+  source VARCHAR(40) NOT NULL,
+  browser VARCHAR(16) NOT NULL,
+  device VARCHAR(16) NOT NULL,
+  os VARCHAR(16) NOT NULL,
+  INDEX (visitor_id, started),
+  INDEX (started),
+  FOREIGN KEY (visitor_id) REFERENCES visitors(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS events (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  session_id BIGINT UNSIGNED NOT NULL,
+  occurred BIGINT NOT NULL,
+  kind VARCHAR(16) NOT NULL,
+  section VARCHAR(20) NOT NULL,
+  element VARCHAR(24) NOT NULL,
+  seconds SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  frame VARCHAR(20) DEFAULT NULL,
+  x INT DEFAULT NULL,
+  y INT DEFAULT NULL,
+  zoom SMALLINT DEFAULT NULL,
+  INDEX (occurred, kind),
+  INDEX (session_id, occurred),
+  FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS owner_access (
+  token_hash CHAR(64) PRIMARY KEY, expires BIGINT NOT NULL
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS intake_limits (
+  bucket VARCHAR(32) PRIMARY KEY, hits INT NOT NULL, expires BIGINT NOT NULL
+) ENGINE=InnoDB;

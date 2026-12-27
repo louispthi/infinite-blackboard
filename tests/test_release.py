@@ -53,7 +53,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual((self.root / 'index.html').read_text(), 'first')
 
     def test_site_boundary(self):
-        for name in ['.well-known/token', 'assets/../bad.js', '.git/config', 'scripts/release.py']:
+        for name in ['.well-known/token', 'assets/../bad.js', '.git/config', 'scripts/release.py', 'assets/demo.php', 'config.php']:
             with self.assertRaises(ValueError):
                 self.publish({'index.html': 'new', name: 'bad'})
         self.assertEqual((self.root / 'index.html').read_text(), 'first')
+
+    def test_retire_php_before_reverting_validator(self):
+        self.publish({'index.html': 'analytics', 'insights.php': 'endpoint'})
+        self.publish({'index.html': 'static'})
+        self.assertFalse((self.root / 'insights.php').exists())
+        self.assertNotIn('insights.php', (self.base / 'files.json').read_text())

@@ -1,0 +1,50 @@
+rules:
+  - id: php-sensitive-output
+    languages: [php]
+    severity: ERROR
+    message: Keep credentials, configuration and diagnostic output out of HTTP responses.
+    pattern-either:
+      - pattern: phpinfo(...)
+      - pattern: var_dump(...)
+      - pattern: print_r(...)
+      - pattern: 'echo $config[$KEY];'
+      - pattern: 'echo $E->getMessage();'
+  - id: server-command-execution
+    languages: [php]
+    severity: ERROR
+    message: The board backend has no reason to execute commands or dynamic code.
+    pattern-either:
+      - pattern: exec(...)
+      - pattern: shell_exec(...)
+      - pattern: system(...)
+      - pattern: eval(...)
+      - pattern: passthru(...)
+  - id: browser-unsafe-code
+    languages: [javascript]
+    severity: ERROR
+    message: Avoid dynamic code execution and direct cookie access.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: document.cookie
+      - pattern: document.write(...)
+  - id: browser-untrusted-html
+    languages: [javascript]
+    severity: ERROR
+    message: Never render location or referrer data as HTML.
+    mode: taint
+    pattern-sources:
+      - pattern: location.search
+      - pattern: location.hash
+      - pattern: document.referrer
+    pattern-sinks:
+      - pattern: $EL.innerHTML = $VALUE
+      - pattern: $EL.insertAdjacentHTML(...)
+  - id: python-unchecked-execution
+    languages: [python]
+    severity: ERROR
+    message: Avoid shell execution and unverified TLS.
+    pattern-either:
+      - pattern: subprocess.$F(..., shell=True, ...)
+      - pattern: ssl._create_unverified_context(...)
+      - pattern: eval(...)

@@ -1,0 +1,8 @@
+*
+!/*.html
+!/*.js
+!/*.css
+!/insights.php
+!/*.pdf
+!assets/
+!analytics/

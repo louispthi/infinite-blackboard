@@ -6,3 +6,22 @@ __pycache__/
 .env.*
 *.pem
 *.key
+
+blackboard-private.php
+# Local credentials, key containers and database exports
+.ssh/
+id_rsa*
+id_ed25519*
+blackboard_actions*
+*.p12
+*.pfx
+*.ppk
+*.jks
+*.kdbx
+*.dump
+*.sql.gz
+*.sqlite*
+.netrc
+.npmrc
+credentials.json
+secrets.*
