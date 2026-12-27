@@ -199,7 +199,7 @@ def withdrawal_storage_failure(b):
     p=ctx.new_page()
     p.goto(URL)
     p.click('#remember'); p.click('#optIn'); p.wait_for_selector('#myTrail div')
-    p.evaluate("Storage.prototype.setItem = () => {throw new DOMException('full','QuotaExceededError')}")
+    p.evaluate("() => { Storage.prototype.setItem = () => {throw new DOMException('full','QuotaExceededError')}; }")
     p.route('**/insights.php', lambda route:route.abort())
     p.click('#forgetMe')
     p.wait_for_function("document.querySelector('#memNote').innerText.includes('Could not save')")
