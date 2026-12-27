@@ -75,7 +75,7 @@ const labels = {
   galoisNotes: ['Why Galois?', 'Pourquoi Galois ?'],
   collisions: ['Collisions', 'Collisions'],
   collisionsNotes: ['What counts as a knock?', 'Que compte-t-on ?'],
-  paths: ['Nine paths, six answers', 'Neuf chemins, six réponses'],
+  paths: ['The Beilinson quiver', 'Le carquois de Beilinson'],
   ranking: ['Beat DJ Auto', 'Battez DJ Auto'],
   wukong: ['Wukong · Ranking', 'Wukong · Classement'],
   auction: ['Three Scoops', 'Trois boules'],

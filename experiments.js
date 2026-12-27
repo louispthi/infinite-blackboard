@@ -39,7 +39,7 @@ function problem() {
       <div class="actions">${action('reveal', t('Show the cut', 'Voir la coupe'))}${action('clear', t('Start over', 'Reprendre'))}</div>`;
     case 'paths':
       return `
-      <p>${t('Take a path from 1 to 3. Some have a twin.', 'De 1 à 3, certains chemins ont un jumeau.')}</p>
+      <p id="paths-note" aria-live="polite"></p>
       ${source(1, 11, t('My paper · Example 3.4', 'Mon article · Exemple 3.4'))}
       <div class="actions">${[0, 3].map((k) => `<div class="bar">${[0, 1, 2].map((i) => `<button data-path="${i + k}">${'abcdef'[i + k]}</button>`).join('')}</div>`).join('')}</div>
       <div class="actions">${action('clear', t('Start over', 'Reprendre'))}</div>`;
@@ -64,6 +64,17 @@ function buildLab() {
   lab.scrollTop = 0;
   if (model) return wukong.bind();
   refreshLab();
+}
+function pathsNote() {
+  if (game.matches.size === 3)
+    return t(
+      'You found all three pairs! Since x, y and z commute, the nine paths give just six quadratic monomials (x², xy, xz, y², yz, z²). This quiver encodes part of the geometry of the projective plane ℙ².',
+      'Vous avez trouvé les trois paires ! Comme x, y et z commutent, les neuf chemins donnent seulement six monômes de degré deux (x², xy, xz, y², yz, z²). Ce carquois décrit une partie de la géométrie du plan projectif ℙ².',
+    );
+  return t(
+    'In representation theory, a directed graph and relations between its paths can describe an algebra. Here, nine paths lead from 1 to 3. Each group of arrows represents x, y and z. Pick one arrow per group. Can you find the three pairs that give the same product?',
+    'En théorie des représentations, un graphe orienté et des relations entre ses chemins peuvent décrire une algèbre. Ici, neuf chemins vont de 1 à 3. Chaque groupe de flèches représente x, y et z. Choisissez une flèche par groupe. Quelles paires donnent le même produit ?',
+  );
 }
 function feedback() {
   switch (active) {
@@ -90,9 +101,9 @@ function feedback() {
       let result = pair + ' = ' + alt;
       if (pair === alt) result = pair + ' · ' + t('unique', 'unique');
       else if (!game.found.has((b - 3) * 3 + a)) result = pair + ' = ' + alt[0] + ' ?';
-      const summary =
-        count === 3 ? t('Nine routes, six classes.', 'Neuf chemins, six classes.') : count + ' / 3';
-      return 'abc'[a] + ' → ' + 'abcdef'[b] + '    ·    ' + result + '    ·    ' + summary;
+      // Both sets of arrows represent x, y, z in the same order.
+      const product = 'xyz'[a] + ' × ' + 'xyz'[b - 3];
+      return 'abc'[a] + ' → ' + 'abcdef'[b] + '    ·    ' + product + '    ·    ' + result + '    ·    ' + count + ' / 3';
     }
     case 'torus': {
       const d = gcd(game.p, game.q);
@@ -117,6 +128,11 @@ function refreshLab() {
     button.setAttribute('aria-pressed', game.cuts.has(+button.dataset.edge));
   for (const button of all('[data-path]'))
     button.setAttribute('aria-pressed', game.route.includes(+button.dataset.path));
+  if (active === 'paths') {
+    const note = $('#paths-note');
+    const text = pathsNote();
+    if (note.textContent !== text) note.textContent = text;
+  }
   $('#result').textContent = feedback();
   invalidate();
 }
