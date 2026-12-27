@@ -10,8 +10,32 @@ permissions:
   contents: read
 
 jobs:
+  security:
+    name: Security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan all refs, tracked files and the unpacked deployment ZIP
+        run: |
+          sh scripts/install-gitleaks.sh "$RUNNER_TEMP/bin"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          python3 scripts/security.py ci
+          python3 tests/security_checks.py
+      - name: Static analysis of the browser, backend and deployment scripts
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sast"
+          "$RUNNER_TEMP/sast/bin/pip" install --quiet semgrep==1.145.0
+          "$RUNNER_TEMP/sast/bin/semgrep" scan --metrics=off --disable-version-check --strict --error --quiet --config scripts/security-rules.yml --json-output "$RUNNER_TEMP/sast.json" . > /dev/null || {
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print([(r["check_id"], r["path"], r["start"]["line"]) for r in d["results"]], [e["type"] for e in d["errors"]])' "$RUNNER_TEMP/sast.json"
+            exit 1
+          }
+
   checks:
-    name: Blackboard tests
+    name: Board and release tests
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -33,6 +57,7 @@ jobs:
           "$RUNNER_TEMP/browser/bin/python" tests/browser.py
 
   analytics:
+    needs: security
     name: Analytics review
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -62,8 +87,19 @@ jobs:
         if: always()
         run: docker compose down
 
+  required:
+    name: Blackboard tests
+    needs: [security, checks, analytics]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful security, board and analytics checks
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: python3 -c 'import json,os,sys; sys.exit(json.loads(os.environ["RESULTS"]) != ["success"]*3)'
+
   deploy:
-    needs: [checks, analytics]
+    needs: required
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'louispthi/infinite-blackboard'
     environment: production
     concurrency:

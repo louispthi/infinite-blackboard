@@ -11,11 +11,19 @@ from urllib.parse import quote
 
 
 def files():
-    paths = subprocess.check_output([
-        'git', 'ls-files', '-z', ':(top,glob)*.html', ':(top,glob)*.css',
-        ':(top,glob)*.js', ':(top,glob)*.pdf', 'assets/', 'insights.php',
-    ]).decode().split('\0')
-    return {name: Path(name).read_bytes() for name in paths if name}
+    names = Path(__file__).with_name('public-files.txt').read_text().splitlines()
+    tracked = set(subprocess.check_output(['git','ls-files','-z']).decode().split('\0'))
+    if not names or not set(names) <= tracked or any(Path(n).is_symlink() for n in names):
+        raise ValueError('Release manifest must contain tracked regular files')
+    return {name: Path(name).read_bytes() for name in names}
+
+
+def make_package(site):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for name, data in site.items():
+            archive.writestr(name, data)
+    return buffer.getvalue()
 
 
 def verify(item):
@@ -37,11 +45,7 @@ def verify(item):
 
 def publish(ssh):
     site = files()
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
-        for name, data in site.items():
-            archive.writestr(name, data)
-    package = buffer.getvalue()
+    package = make_package(site)
     server = Path(__file__).with_name('release.py').read_text()
     command = shlex.join(['/opt/alt/python312/bin/python3', '-I', '-c', server, str(len(package)), hashlib.sha256(package).hexdigest()])
     with subprocess.Popen(ssh + [command], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as remote:
