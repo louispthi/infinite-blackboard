@@ -23,3 +23,10 @@ class WebsiteTests(unittest.TestCase):
             verify(('assets/example file.png', b'new'))
         self.assertEqual(curl.call_args.args[0][-1],
                          'https://louispthibault.com/assets/example%20file.png?deploy=123-2')
+
+    @patch('scripts.publish.subprocess.check_output', return_value=b'{"error":405}405')
+    def test_php_requires_method_guard(self, curl):
+        verify(('insights.php', b'<?php'))
+        curl.return_value = b'<?php'
+        with self.assertRaisesRegex(RuntimeError, 'method guard'):
+            verify(('insights.php', b'<?php'))

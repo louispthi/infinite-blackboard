@@ -58,7 +58,7 @@ function integer(mixed $n, int $low, int $high): int {
 }
 const SECTIONS = 'board about papers contact map quiver paths torus flow wukong ranking auction galois collisions cities forbidden mckay garden';
 const FRAMES = 'board cities1 cities2 forbidden symmetry quiver paths torus flow wukong ranking auction galois collisions';
-const CONTROLS = 'none map home exit next contact about papers draw hand erase undo redo plus minus reset copy close en fr cv paper mail network color reveal clear trefoil hopf edge path parameter shape mass record crowd place play-sound restart encore buy flow-run flow-field flow-why puzzle-why loopL loopR ade-sound ade-back ade-info ade-ring experiment sketch spin flower secret solved portal';
+const CONTROLS = 'none map home exit next contact about papers draw hand erase undo redo plus minus reset restore copy close en fr cv paper mail network color reveal clear trefoil hopf edge path parameter shape mass record crowd place play-sound restart encore buy flow-run flow-field flow-why puzzle-why loopL loopR ade-sound ade-back ade-info ade-ring experiment sketch spin flower secret solved portal';
 function events(mixed $input): array {
     if (!is_array($input) || !array_is_list($input) || count($input)>24 || !$input) fail(422);
     $out=[]; $sum=0;
@@ -125,8 +125,8 @@ try {
     $secure=str_starts_with($config['origin'],'https://');
     if ((!$secure && !($config['demo']??false)) || ($_SERVER['HTTP_ORIGIN']??'')!==$config['origin']) fail(403);
     $body=json_decode(file_get_contents('php://input',false,null,0,16385),true,8);
-    if (!is_array($body)) fail(400);
-    $action=oneOf($body['action']??null,'login logout report journey enroll track inspect erase');
+    if (json_last_error() !== JSON_ERROR_NONE || !is_array($body)) fail(400);
+    $action=oneOf($body['action']??null,'login logout report journey enroll resume track inspect erase');
     $now=time();
     $db=new PDO($config['dsn'],$config['user'],$config['password'],[
         PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
@@ -148,21 +148,22 @@ try {
     }
     if (in_array($action,['report','journey','logout'],true)) {
         $owner=tokenHash(readToken('owner'));
-        if (!query('SELECT 1 FROM owner_access WHERE token_hash=? AND expires>?',[$owner,$now])->fetchColumn()) fail(401);
+        $until=query('SELECT expires FROM owner_access WHERE token_hash=? AND expires>?',[$owner,$now])->fetchColumn();
+        if (!$until) fail(401);
         if ($action==='logout') {
             query('DELETE FROM owner_access WHERE token_hash=?',[$owner]);
             cookieFor('owner','',1);
             finish(['ok'=>true]);
         }
         if ($action==='journey') {
-            if (!preg_match('/^[a-f0-9]{16}$/D',$body['alias']??'')) fail(422);
+            if (!is_string($body['alias']??null) || !preg_match('/^[a-f0-9]{16}$/D',$body['alias'])) fail(422);
             $v=query('SELECT * FROM visitors WHERE alias=? AND expires>?',[$body['alias'],$now])->fetch();
             if (!$v) fail(404);
             finish(history($v,integer($body['before']??PHP_INT_MAX,1,PHP_INT_MAX)));
         }
         $start=integer($body['start']??null,0,$now);
         $end=integer($body['end']??null,$start+1,$start+90*86400);
-        finish(report($start,$end));
+        finish(report($start,$end)+['owner_seconds'=>$until-$now]);
     }
 
     $hash=tokenHash(readToken('visitor'));
@@ -190,6 +191,7 @@ try {
         finish(['ok'=>true]);
     }
     if (!$v) fail(410);
+    if ($action==='resume') finish(['ok'=>true]);
     $sid=readToken('session');
     $s=query('SELECT * FROM sessions WHERE token_hash=? AND visitor_id=? AND last_seen>?',
         [tokenHash($sid),$v['id'],$now-1800])->fetch();

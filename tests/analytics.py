@@ -38,11 +38,13 @@ def shot(p,name):
 
 def identity(b):
     ctx = b.new_context()
+    assert ctx.request.get(URL+'/insights.php').status==405
     post(ctx,'report',401)
     post(ctx,'login',401,key='wrong')
     post(ctx,'enroll',403,origin='https://example.invalid',consent=1)
     post(ctx,'enroll',422,consent=0)
     post(ctx,'inspect',410)
+    post(ctx,'resume',410)
     assert not cookies(ctx)
     post(ctx,'enroll',consent=1)
     body=dict(events=[{'kind':'page','section':'board'}],source='direct',browser='Chrome',device='Desktop',os='Linux')
@@ -51,6 +53,11 @@ def identity(b):
     post(ctx,'track',**body)
     v=post(ctx,'inspect')
     alias=v['visitor']['alias']
+    stranger=b.new_context()
+    post(stranger,'inspect',410)
+    post(stranger,'journey',401,alias=alias)
+    post(stranger,'erase',410)
+    stranger.close()
     old=cookies(ctx)
     assert old.keys()=={'visitor','session'}
     for k,ttl in [('visitor',90*86400),('session',1800)]:
@@ -73,6 +80,7 @@ def identity(b):
     ctx.clear_cookies(name='local-lpt-visitor')
     post(ctx,'track',410,**body)
     assert 'visitor' not in cookies(ctx)
+    post(ctx,'resume',410)
     post(ctx,'enroll',consent=1)
     assert post(ctx,'inspect')['visitor']['alias']!=alias
     post(ctx,'erase')
@@ -94,11 +102,16 @@ def public_site(b):
     p.goto(URL+'/?secret=not-for-analytics#example',referer='https://github.com/example/private?q=secret')
     p.click('#map');p.keyboard.press('Escape')
     p.click('#remember');shot(p,'01-memory')
+    p.locator('#memory summary').last.click()
+    p.locator('#clockTest').press('End')
+    assert 'expired' in p.locator('#clockAnswer').inner_text()
     p.click('#optOut');p.reload();p.wait_for_timeout(300)
     assert not requests and not cookies(ctx)
     p.click('#remember');p.click('#optIn')
     p.wait_for_selector('#myTrail div')
     original=post(ctx,'inspect')['visitor']['alias']
+    p.locator('#memory summary').last.click()
+    p.locator('#clockTest').press('ArrowRight')
     p.click('#memClose')
     p.click('#map')
     p.click('[data-stop=torus]')
@@ -113,6 +126,7 @@ def public_site(b):
     p.wait_for_selector('#myTrail div')
     result=post(ctx,'inspect')
     events=result['events']
+    assert not any(e['element']=='parameter' or e['kind']=='pan' for e in events)
     assert any(e['section']=='torus' and e['element']=='hopf' for e in events)
     assert any(e['section']=='torus' and e['seconds']>0 for e in events)
     assert sum(e['kind']=='zoom' for e in events)==1
@@ -123,7 +137,21 @@ def public_site(b):
     p.wait_for_function("document.querySelector('#remember').classList.contains('remembering')")
     assert post(ctx,'inspect')['visitor']['alias']==original
     p.click('#remember');p.wait_for_selector('#myTrail div')
+    owner=b.new_context()
+    post(owner,'login',key='chalk')
+    assert post(owner,'journey',alias=original)=={k:v for k,v in post(ctx,'inspect').items() if k!='session_expires'}
+    # A failed withdrawal must stop collection even if the server is unreachable.
+    p.route('**/insights.php',lambda route:route.abort())
     p.click('#forgetMe')
+    p.wait_for_function("document.querySelector('#memNote').innerText.includes('pending')")
+    assert p.evaluate("localStorage.getItem('lpt.analytics-v1')")=='"erase"'
+    assert not p.evaluate('!!window.boardStats')
+    p.unroute('**/insights.php')
+    p.reload()
+    p.wait_for_function("localStorage.getItem('lpt.analytics-v1') === JSON.stringify('off')")
+    post(owner,'journey',404,alias=original)
+    owner.close()
+    p.click('#remember')
     p.wait_for_selector('#optIn')
     assert not cookies(ctx)
     assert sql(f"SELECT COUNT(*) FROM visitors WHERE alias='{original}'")=='0'
@@ -135,6 +163,14 @@ def public_site(b):
     p.click('#memClose')
     p.click('#map');p.click('[data-stop=quiver]');p.click('[data-do=reveal]')
     assert not errors, errors
+    p.unroute('**/insights.php')
+    p.keyboard.press('Escape')
+    p.click('#remember');p.click('#optIn');p.wait_for_selector('#myTrail div')
+    ctx.clear_cookies(name='local-lpt-visitor')
+    requests.clear()
+    p.reload()
+    p.wait_for_function("localStorage.getItem('lpt.analytics-v1') === JSON.stringify('off')")
+    assert [json.loads(r)['action'] for r in requests]==['resume']
     ctx.close()
     print('Opt-in, meaningful events, reload, erase, backend outage passed',flush=True)
 
