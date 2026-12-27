@@ -71,7 +71,19 @@ def navigation(page):
         cv = page.locator('[data-cv]').get_attribute('href')
         assert cv.endswith(f'-{lang.upper()}.pdf')
         assert page.request.get(page.url + cv).body().startswith(b'%PDF')
-    print('Map, languages and CV links passed', page.viewport_size, flush=True)
+        page.click('#map')
+        page.click('.place[data-stop="paths"]')
+        assert 'Beilinson' in page.inner_text('#lab-name')
+        intro = page.inner_text('#paths-note')
+        assert ('neuf' if lang == 'fr' else 'nine') in intro
+        for i in (0, 4, 1, 3, 2, 4, 5, 0, 1):
+            page.click(f'[data-path="{i}"]')
+        assert '3 / 3' in page.inner_text('#result')
+        assert 'x², xy, xz, y², yz, z²' in page.inner_text('#paths-note')
+        page.click('[data-do=clear]')
+        assert page.inner_text('#paths-note') == intro
+        page.keyboard.press('Escape')
+    print('Map, languages, CV links and Beilinson puzzle passed', page.viewport_size, flush=True)
 
 
 with ThreadingHTTPServer(('127.0.0.1', 0), QuietHandler) as server, sync_playwright() as pw:

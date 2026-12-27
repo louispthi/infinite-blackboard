@@ -26,7 +26,7 @@ const names = {
   torus: 'Knots on a torus',
   flow: 'Flow matching',
   galois: 'Galois in motion',
-  paths: 'Nine paths',
+  paths: 'Beilinson quiver',
   wukong: 'Wukong',
   auction: 'Auction',
   ranking: 'Ranking',

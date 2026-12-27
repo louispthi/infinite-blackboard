@@ -75,7 +75,7 @@ const labels = {
   galoisNotes: ['Why Galois?', 'Pourquoi Galois ?'],
   collisions: ['Collisions', 'Collisions'],
   collisionsNotes: ['What counts as a knock?', 'Que compte-t-on ?'],
-  paths: ['Nine paths, six answers', 'Neuf chemins, six réponses'],
+  paths: ['The Beilinson quiver', 'Le carquois de Beilinson'],
   ranking: ['Beat DJ Auto', 'Battez DJ Auto'],
   wukong: ['Wukong · Ranking', 'Wukong · Classement'],
   auction: ['Three Scoops', 'Trois boules'],
@@ -155,8 +155,8 @@ function biography() {
         'Shopify · Gestionnaire en ingénierie, apprentissage automatique appliqué',
       ),
       t(
-        'I lead 10 ML engineers and coach them from the first experiment to launch. My recent work includes bringing an ad auction and personalized merchant offers into production.',
-        'Je dirige une équipe de 10 ingénieurs en apprentissage automatique et les accompagne de la première expérience à la mise en production. J’ai récemment piloté le lancement d’un système d’enchères et d’offres personnalisées pour les marchands.',
+        'I lead 12 ML engineers and coach them from the first experiment to launch. I led the rollout of an ad auction and personalized offers for merchants.',
+        'Je dirige une équipe de 12 ingénieurs en apprentissage automatique et les accompagne de la première expérience à la mise en production. J’ai piloté le lancement d’un système d’enchères publicitaires et d’offres personnalisées pour les marchands.',
       ),
     ],
     [
@@ -224,8 +224,8 @@ function biography() {
   ];
   return `<h2 id="sheet-name">Louis-Philippe Thibault</h2>
     <p>${t(
-      'I live in Montréal and lead an applied machine learning team at Shopify. We work on ad auctions, automated bidding and recommendations. One question I keep coming back to is how to learn from clicks when the model itself decides what people get to see.',
-      'J’habite à Montréal et je dirige une équipe d’apprentissage automatique appliqué chez Shopify. Nous travaillons sur les enchères publicitaires, les mises automatisées et les recommandations. Une question me revient souvent. Comment apprendre des clics quand le modèle lui-même choisit ce que les gens voient ?',
+      'I live in Montréal and lead an applied machine learning team at Shopify. We work on ad auctions, automated bidding and recommendations. I also work on pricing optimization for dynamic incentives.',
+      'J’habite à Montréal et je dirige une équipe d’apprentissage automatique appliqué chez Shopify. Nous travaillons sur les enchères publicitaires, les stratégies d’enchères automatisées et les systèmes de recommandation. Je travaille aussi à optimiser le montant des incitatifs dynamiques.',
     )}</p>
     <p>${t(
       'I studied mathematics in Montréal and Toronto, then moved to Trondheim to do research in representation theory. The quivers on this board come from that work. When I came back to Montréal, I got my start in machine learning engineering at Bell before joining Shopify.',
