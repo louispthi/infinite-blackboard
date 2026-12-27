@@ -1,6 +1,6 @@
 # Board memory · V1
 
-The public board works on its own. A small **Memory / Mémoire** control opens a bilingual explanation, a simulated cookie clock, explicit opt-in and a private view of the current browser’s history. Closing the sheet or choosing **Stay private** leaves measurement off. Visitors can remove their history without losing their chalk.
+The public board works on its own. A small **Memory / Mémoire** control opens a bilingual explanation, explicit opt-in and a private view of the current browser’s history. Closing the sheet or choosing **Stay private** leaves measurement off. Visitors can remove their history without losing their chalk.
 
 ## Review on a Mac
 
@@ -20,7 +20,7 @@ CI builds the same PHP and MariaDB demo, tests it in Chrome, captures screenshot
 
 Use a fresh Chrome profile or private window. Open **Network**, enable **Preserve log**, filter for `insights.php`, then open **Application → Storage → Cookies**. Never share cookie values, login requests or unredacted HAR files.
 
-1. Load the board, explore an exhibit and try the simulated clock. Expect zero analytics requests or cookies. Language and chalk use separate local storage. Declining writes only a non-identifying preference.
+1. Load the board, explore an exhibit and open the privacy details in Memory. Expect zero analytics requests or cookies. Language and chalk use separate local storage. Declining writes only a non-identifying preference.
 2. Choose **Allow analytics**. Inspect the JSON payload of `enroll` and its response’s `Set-Cookie`. The server creates a random visitor token with a fixed 90-day expiry. A `resume` request checks that the browser sends it back. The first `track` records a page visit and sets a separate session token. A partial visit starts at consent. Earlier actions are never replayed.
 3. Open the map, choose the torus, switch knots and spin it. Return to the board and zoom. Reopen Memory to flush the queue and inspect timestamps, coarse positions, the alias and expiry times. Compare with **Journeys** in the dashboard or [queries.sql](queries.sql). Cookie values stay out of JavaScript and the report.
 4. Reload. A saved `lpt.analytics-v1` preference of `yes` triggers `resume` to verify the token before recording. Compare the `Cookie` request header with the previous response. Only the session deadline moves on accepted activity. Reading history never extends it. Production uses host-only `__Host-lpt-visitor` and `__Host-lpt-session`, Secure, HttpOnly, SameSite=Strict and Path=/. The HTTP demo uses `local-lpt-*` without Secure. Browsers may send cookies on other matching requests too, including static resources. Strict can omit them on an inbound external navigation. The subsequent same-origin POST can use them.

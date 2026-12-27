@@ -389,11 +389,6 @@
         <p>${t('A random browser ID lasts 90 days from opt-in. A second ID resets after 30 minutes of inactivity. Your browser sends these automatically. Page scripts cannot read their values. Clearing cookies breaks the link and prevents later self-service deletion.', 'Un identifiant aléatoire dure 90 jours à compter de votre accord. Le second change après 30 minutes d’inactivité. Votre navigateur les envoie automatiquement. Les scripts de la page ne peuvent pas lire leur valeur. Effacer les témoins rompt le lien et empêche une suppression ultérieure en libre-service.')}</p>
         <p>${policy()}</p>
       </details>
-      <details><summary>${t('Try the cookie clock', 'Essayer l’horloge des témoins')}</summary>
-        <p>${t('Imagine opting in now, then coming back after…', 'Imaginez donner votre accord et revenir après…')}</p>
-        <input type="range" id="clockTest" aria-label="${t('Simulated absence', 'Absence simulée')}" min="0" max="5" value="2">
-        <output id="clockAnswer" for="clockTest"></output>
-      </details>
       <p role="status" id="memNote"></p>
       ${
         optedIn || pending
@@ -406,23 +401,6 @@
           <button class="pill" id="optIn">${t('Allow analytics', 'Accepter la mesure')}</button></div>`
       }
     `;
-    $('#clockTest').oninput = () => {
-      const i = Number($('#clockTest').value);
-      const wait = ['5 min', '29 min', '30 min', '24 h', t('89 days', '89 jours'), t('90 days', '90 jours')][
-        i
-      ];
-      const result =
-        i < 2
-          ? t('Same browser, same session.', 'Même navigateur, même session.')
-          : i < 5
-            ? t('Same browser, new session.', 'Même navigateur, nouvelle session.')
-            : t(
-                'Both cookies expired. A fresh opt-in is needed.',
-                'Les deux témoins ont expiré. Un nouvel accord est nécessaire.',
-              );
-      $('#clockAnswer').textContent = wait + ' → ' + result;
-    };
-    $('#clockTest').oninput();
     $('#memNote').textContent =
       note ||
       (optedIn && !enabled
