@@ -66,4 +66,6 @@ The browser suite starts a temporary local server and tests desktop and phone la
 
 ## Publish
 
-Open a pull request into `main`. GitHub Actions runs **Blackboard tests** and **Analytics review**. The PR artifact includes screenshots and a runnable local copy. A successful push to `main` publishes the website to PlanetHoster. See [DEPLOYMENT.md](DEPLOYMENT.md) for access, file selection and recovery.
+Set up the [pre-commit secret check](SECURITY.md) before making local commits.
+
+Open a pull request into `main`. GitHub Actions requires **Blackboard tests**, which combines security, release and analytics checks. The PR artifact includes screenshots and a runnable local copy. A successful push to `main` publishes the website to PlanetHoster. See [DEPLOYMENT.md](DEPLOYMENT.md) for access, file selection and recovery.
