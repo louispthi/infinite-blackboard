@@ -57,3 +57,9 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.publish({'index.html': 'new', name: 'bad'})
         self.assertEqual((self.root / 'index.html').read_text(), 'first')
+
+    def test_retire_php_before_reverting_validator(self):
+        self.publish({'index.html': 'analytics', 'insights.php': 'endpoint'})
+        self.publish({'index.html': 'static'})
+        self.assertFalse((self.root / 'insights.php').exists())
+        self.assertNotIn('insights.php', (self.base / 'files.json').read_text())

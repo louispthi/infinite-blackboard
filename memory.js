@@ -388,6 +388,9 @@
       <details><summary>${t('How it works & privacy', 'Fonctionnement et confidentialité')}</summary>
         <p>${t('A random browser ID lasts 90 days from opt-in. A second ID resets after 30 minutes of inactivity. Your browser sends these automatically. Page scripts cannot read their values. Clearing cookies breaks the link and prevents later self-service deletion.', 'Un identifiant aléatoire dure 90 jours à compter de votre accord. Le second change après 30 minutes d’inactivité. Votre navigateur les envoie automatiquement. Les scripts de la page ne peuvent pas lire leur valeur. Effacer les témoins rompt le lien et empêche une suppression ultérieure en libre-service.')}</p>
         <p>${policy()}</p>
+        ${!optedIn && !pending ? `
+          <p>${t('A previous cookie can reconnect your history if you opt in again.', 'Un témoin existant peut rétablir votre historique si vous acceptez de nouveau.')}</p>
+          <button class="pill" id="erasePrevious">${t('Erase previous history', 'Effacer l’historique précédent')}</button>` : ''}
       </details>
       <p role="status" id="memNote"></p>
       ${
@@ -414,6 +417,7 @@
         panel.close();
       };
       $('#optIn').onclick = enroll;
+      $('#erasePrevious').onclick = erase;
     }
   }
   async function trail(before) {
@@ -507,6 +511,15 @@
     stop();
     choice = 'erase';
     settings.write(pref, choice);
+    const retrySaved = settings.read(pref, null) === 'erase';
+    if (!retrySaved) {
+      // Replacing "yes" with the longer "erase" can exceed the storage quota.
+      try {
+        localStorage.removeItem('lpt.' + pref);
+      } catch {
+        // Warn on failure even if storage is completely unavailable.
+      }
+    }
     if (panel.open) render(t('Stopping & erasing…', 'Suppression en cours…'));
     try {
       await request('erase');
@@ -523,6 +536,11 @@
             'Témoin absent. Les données antérieures ne peuvent plus être reliées et expireront automatiquement.',
           ),
         );
+      } else if (!retrySaved) {
+        render(t(
+          'Could not save withdrawal or reach the server. Retry here before leaving, or clear site data to stop recognition.',
+          'Retrait non enregistré et serveur inaccessible. Réessayez ici avant de partir ou effacez les données du site pour empêcher la reconnaissance.',
+        ));
       } else
         render(
           t(

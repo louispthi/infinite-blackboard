@@ -113,10 +113,15 @@ $('#login').onsubmit = async (e) => {
     $('#error').textContent = err.message;
   }
 };
+const ownerChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('board-signout') : null;
+if (ownerChannel) ownerChannel.onmessage = lock;
 $('#logout').onclick = async () => {
+  lock();
+  ownerChannel?.postMessage('lock');
+  $('#error').textContent = 'Signing out…';
   try {
     await api('logout');
-    lock();
+    $('#error').textContent = 'Signed out.';
   } catch {
     lock();
     $('#error').textContent = 'Could not confirm sign out. Clear the owner cookie.';
@@ -223,7 +228,9 @@ function table(titles, body) {
     '</tbody></table></div>'
   );
 }
+let modalVersion = 0;
 function modal(html) {
+  modalVersion++;
   $('article').innerHTML = html;
   if (!$('#detail').open) $('#detail').showModal();
   $('#detail').scrollTop = 0;
@@ -250,9 +257,11 @@ function drill(title, rows) {
 async function journey(alias, before) {
   const seq = requestId;
   if (!before) modal('<h2>Loading timeline…</h2>');
+  const version = ++modalVersion;
+  const current = () => seq === requestId && version === modalVersion && $('#detail').open;
   try {
     const result = await api('journey', { alias, before });
-    if (seq !== requestId || !$('#detail').open) return;
+    if (!current() || result.visitor.alias !== alias) return;
     const v = result.visitor;
     if (!before)
       modal(
@@ -288,7 +297,7 @@ async function journey(alias, before) {
         `<button id="more" ${act(() => journey(alias, result.before))}>Earlier events</button>`,
       );
   } catch (e) {
-    if (data) modal('<p>Timeline unavailable. Refresh the report.</p>');
+    if (data && current()) modal('<p>Timeline unavailable. Refresh the report.</p>');
   }
 }
 function breakdown(key) {

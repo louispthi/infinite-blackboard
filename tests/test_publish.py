@@ -30,3 +30,11 @@ class WebsiteTests(unittest.TestCase):
         curl.return_value = b'<?php'
         with self.assertRaisesRegex(RuntimeError, 'method guard'):
             verify(('insights.php', b'<?php'))
+
+    def test_manifest_covers_site_sources(self):
+        import subprocess
+        expected = subprocess.check_output([
+            'git','ls-files','-z',':(top,glob)*.html',':(top,glob)*.css',
+            ':(top,glob)*.js',':(top,glob)*.pdf','assets/','insights.php',
+        ]).decode().strip('\0').split('\0')
+        self.assertEqual(set(files()), set(expected))

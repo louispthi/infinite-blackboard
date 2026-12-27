@@ -57,7 +57,27 @@ def identity(b):
     post(stranger,'inspect',410)
     post(stranger,'journey',401,alias=alias)
     post(stranger,'erase',410)
+    post(stranger,'enroll',consent=1)
+    post(stranger,'inspect',422,alias=alias)
+    post(stranger,'erase',422,alias=alias)
+    assert post(stranger,'inspect')['visitor']['alias']!=alias
+    post(stranger,'erase')
     stranger.close()
+    post(ctx,'report',401)
+    post(ctx,'journey',401,alias=alias)
+    post(ctx,'logout',401)
+    assert 'token_hash' not in json.dumps(v)
+    owner=b.new_context()
+    post(owner,'login',key='chalk')
+    owner_cookie=cookies(owner)['owner']
+    assert owner_cookie['httpOnly'] and owner_cookie['sameSite']=='Strict'
+    assert abs(owner_cookie['expires']-time.time()-3600)<10
+    import hashlib
+    digest=hashlib.sha256(owner_cookie['value'].encode()).hexdigest()
+    sql(f"UPDATE owner_access SET expires=UNIX_TIMESTAMP()-1 WHERE token_hash='{digest}'")
+    post(owner,'journey',401,alias=alias)
+    post(owner,'report',401)
+    owner.close()
     old=cookies(ctx)
     assert old.keys()=={'visitor','session'}
     for k,ttl in [('visitor',90*86400),('session',1800)]:
@@ -174,6 +194,25 @@ def public_site(b):
     print('Opt-in, meaningful events, reload, erase, backend outage passed',flush=True)
 
 
+def withdrawal_storage_failure(b):
+    ctx=b.new_context()
+    p=ctx.new_page()
+    p.goto(URL)
+    p.click('#remember'); p.click('#optIn'); p.wait_for_selector('#myTrail div')
+    p.evaluate("Storage.prototype.setItem = () => {throw new DOMException('full','QuotaExceededError')}")
+    p.route('**/insights.php', lambda route:route.abort())
+    p.click('#forgetMe')
+    p.wait_for_function("document.querySelector('#memNote').innerText.includes('Could not save')")
+    assert p.evaluate("localStorage.getItem('lpt.analytics-v1')") is None
+    p.unroute('**/insights.php')
+    p.reload()
+    assert not p.evaluate('!!window.boardStats')
+    p.click('#remember'); p.click('#memory summary'); p.click('#erasePrevious')
+    p.wait_for_function("document.querySelector('#memNote').innerText.includes('erased')")
+    assert not cookies(ctx)
+    ctx.close()
+
+
 def dashboard(b):
     ctx=b.new_context(viewport=dict(width=1350,height=920))
     p=ctx.new_page()
@@ -203,7 +242,15 @@ def dashboard(b):
     p.wait_for_selector('.event')
     shot(p,'05-journey')
     p.keyboard.press('Escape')
-    p.click('#logout')
+    sibling=ctx.new_page()
+    sibling.goto(URL+'/observatory.html')
+    sibling.wait_for_selector('.chart circle')
+    with p.expect_response(lambda r:r.url.endswith('/insights.php') and r.request.post_data_json['action']=='logout') as response:
+        p.click('#logout')
+    assert response.value.status==200
+    sibling.wait_for_selector('#key')
+    assert sibling.locator('#report').inner_html()==''
+    sibling.close()
     p.wait_for_selector('#key')
     post(ctx,'report',401)
     assert not errors,errors
@@ -215,5 +262,6 @@ with sync_playwright() as playwright:
     browser=playwright.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
     identity(browser)
     public_site(browser)
+    withdrawal_storage_failure(browser)
     dashboard(browser)
     browser.close()
