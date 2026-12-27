@@ -71,6 +71,7 @@ async function load(){
     const next=await api('report',{start:a*day,end:(b+1)*day});
     if(seq!==requestId)return;
     data=next;start=a;end=b;
+    $('#report').dataset.period=b-a+1;
     $('#lock').hidden=true;$('main').hidden=false;$('#demo').hidden=!data.demo;
     daily=data.daily.filter(r=>r.day>=start);
     visitors=group(daily,'alias');

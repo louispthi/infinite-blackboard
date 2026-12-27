@@ -20,6 +20,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8090/') === false ? 1 : 0);"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
     ports:
       - "${BOARD_BIND:-127.0.0.1}:8090:8090"
     environment:
