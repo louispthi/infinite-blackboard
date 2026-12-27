@@ -5,9 +5,7 @@ function gcd(a, b) {
 }
 const game = {
   cuts: new Set(),
-  route: [],
-  found: new Set(),
-  matches: new Set(),
+  relation: 0,
   turn: -0.39,
   tilt: 0.51,
   p: 2,
@@ -39,10 +37,11 @@ function problem() {
       <div class="actions">${action('reveal', t('Show the cut', 'Voir la coupe'))}${action('clear', t('Start over', 'Reprendre'))}</div>`;
     case 'paths':
       return `
-      <p id="paths-note" aria-live="polite"></p>
+      <p>${t('How much geometry fits in three dots and six arrows?', 'Quelle géométrie se cache derrière trois points et six flèches ?')}</p>
+      <p>${t('In representation theory, I studied algebras using diagrams called quivers. Here the arrows stand for the three coordinates of the projective plane.', 'En théorie des représentations, j’ai étudié des algèbres à l’aide de carquois. Ici, les flèches représentent les trois coordonnées du plan projectif.')}</p>
+      <p id="result" aria-live="polite"></p>
       ${source(1, 11, t('My paper · Example 3.4', 'Mon article · Exemple 3.4'))}
-      <div class="actions">${[0, 3].map((k) => `<div class="bar">${[0, 1, 2].map((i) => `<button data-path="${i + k}">${'abcdef'[i + k]}</button>`).join('')}</div>`).join('')}</div>
-      <div class="actions">${action('clear', t('Start over', 'Reprendre'))}</div>`;
+      <div class="actions">${relations.map(([a, b], i) => `<button class="pill" data-relation="${i}">${a}${b} = ${b}${a}</button>`).join('')}</div>`;
     case 'torus':
       return `
       ${range('p', t('Turns p', 'Tours p'), 1, 6)}${range('q', t('Twists q', 'Tours q'), 1, 7)}
@@ -56,7 +55,7 @@ function buildLab() {
   const model = active === 'wukong';
   lab.innerHTML = `<button class="close" data-action="exit" aria-label="${label('close')}">${icon('close')}</button>
     <h2 id="lab-name">${label(active)}</h2>${problem()}
-    ${model ? '' : '<div id="result" aria-live="polite"></div>'}
+    ${model || active === 'paths' ? '' : '<div id="result" aria-live="polite"></div>'}
     <div class="lab-foot"><button data-action="exit">${icon('left')}${t('Back to board', 'Au tableau')}</button>
     <button data-action="map">${icon('map')}${label('map')}</button>
     ${model ? '' : `<button data-action="next">${t('Next', 'Suite')}${icon('right')}</button>`}</div>`;
@@ -65,16 +64,12 @@ function buildLab() {
   if (model) return wukong.bind();
   refreshLab();
 }
-function pathsNote() {
-  if (game.matches.size === 3)
-    return t(
-      'You found all three pairs! Since x, y and z commute, the nine paths give just six quadratic monomials (x², xy, xz, y², yz, z²). This quiver encodes part of the geometry of the projective plane ℙ².',
-      'Vous avez trouvé les trois paires ! Comme x, y et z commutent, les neuf chemins donnent seulement six monômes de degré deux (x², xy, xz, y², yz, z²). Ce carquois décrit une partie de la géométrie du plan projectif ℙ².',
-    );
-  return t(
-    'In representation theory, a directed graph and relations between its paths can describe an algebra. Here, nine paths lead from 1 to 3. Each group of arrows represents x, y and z. Pick one arrow per group. Can you find the three pairs that give the same product?',
-    'En théorie des représentations, un graphe orienté et des relations entre ses chemins peuvent décrire une algèbre. Ici, neuf chemins vont de 1 à 3. Chaque groupe de flèches représente x, y et z. Choisissez une flèche par groupe. Quelles paires donnent le même produit ?',
-  );
+// Each pair describes the two orders of multiplication from vertex 1 to 3.
+const relations = ['xy', 'yz', 'zx'];
+function commutingPaths() {
+  const a = game.relation;
+  const b = (a + 1) % 3;
+  return [[a, b + 3], [b, a + 3]];
 }
 function feedback() {
   switch (active) {
@@ -93,17 +88,11 @@ function feedback() {
       );
     }
     case 'paths': {
-      const [a, b] = game.route;
-      const count = game.matches.size;
-      if (a == null || b == null) return ('abc'[a] || '…') + ' → ' + ('abcdef'[b] || '…');
-      const pair = 'abcdef'[b] + 'abc'[a];
-      const alt = 'def'[a] + 'abc'[b - 3];
-      let result = pair + ' = ' + alt;
-      if (pair === alt) result = pair + ' · ' + t('unique', 'unique');
-      else if (!game.found.has((b - 3) * 3 + a)) result = pair + ' = ' + alt[0] + ' ?';
-      // Both sets of arrows represent x, y, z in the same order.
-      const product = 'xyz'[a] + ' × ' + 'xyz'[b - 3];
-      return 'abc'[a] + ' → ' + 'abcdef'[b] + '    ·    ' + product + '    ·    ' + result + '    ·    ' + count + ' / 3';
+      const [a, b] = relations[game.relation];
+      return t(
+        `The gold path reads ${a} then ${b}, the blue one ${b} then ${a}. Both give the same product.`,
+        `Le chemin doré se lit ${a} puis ${b}, le bleu ${b} puis ${a}. Les deux donnent le même produit.`,
+      );
     }
     case 'torus': {
       const d = gcd(game.p, game.q);
@@ -126,14 +115,11 @@ function refreshLab() {
   }
   for (const button of all('[data-edge]'))
     button.setAttribute('aria-pressed', game.cuts.has(+button.dataset.edge));
-  for (const button of all('[data-path]'))
-    button.setAttribute('aria-pressed', game.route.includes(+button.dataset.path));
-  if (active === 'paths') {
-    const note = $('#paths-note');
-    const text = pathsNote();
-    if (note.textContent !== text) note.textContent = text;
-  }
-  $('#result').textContent = feedback();
+  for (const button of all('[data-relation]'))
+    button.setAttribute('aria-pressed', game.relation === +button.dataset.relation);
+  const result = $('#result');
+  const text = feedback();
+  if (result.textContent !== text) result.textContent = text;
   invalidate();
 }
 function toggleEdge(i) {
@@ -142,29 +128,16 @@ function toggleEdge(i) {
   else game.cuts.add(i);
   refreshLab();
 }
-function chooseArrow(i) {
-  window.boardStats?.control('path');
-  const previousMatches = game.matches.size;
-  const side = i < 3 ? 0 : 1;
-  game.route[side] = i;
-  const [a, b] = game.route;
-  if (a != null && b != null) {
-    const col = b - 3;
-    game.found.add(a * 3 + col);
-    if (a !== col && game.found.has(col * 3 + a)) game.matches.add(min(a, col) * 3 + max(a, col));
-  }
-  if (previousMatches < 3 && game.matches.size === 3) window.boardStats?.milestone('solved');
+function showRelation(index, hoverOnly = false) {
+  if (game.relation === index) return;
+  if (!hoverOnly) window.boardStats?.control('path');
+  game.relation = index;
   refreshLab();
 }
 function experimentAction(action) {
   switch (action) {
     case 'clear':
-      if (active === 'quiver') game.cuts.clear();
-      else {
-        game.route = [];
-        game.found.clear();
-        game.matches.clear();
-      }
+      game.cuts.clear();
       break;
     case 'reveal':
       game.cuts = new Set(edges.flatMap((e, i) => (e.to < e.from ? [i] : [])));

@@ -74,16 +74,27 @@ def navigation(page):
         page.click('#map')
         page.click('.place[data-stop="paths"]')
         assert 'Beilinson' in page.inner_text('#lab-name')
-        intro = page.inner_text('#paths-note')
-        assert ('neuf' if lang == 'fr' else 'nine') in intro
-        for i in (0, 4, 1, 3, 2, 4, 5, 0, 1):
-            page.click(f'[data-path="{i}"]')
-        assert '3 / 3' in page.inner_text('#result')
-        assert 'x², xy, xz, y², yz, z²' in page.inner_text('#paths-note')
-        page.click('[data-do=clear]')
-        assert page.inner_text('#paths-note') == intro
+        assert not page.locator('[data-do=clear]').count()
+        for i, pair in enumerate(('xy', 'yz', 'zx')):
+            button = page.locator(f'[data-relation="{i}"]')
+            button.focus()
+            page.keyboard.press('Enter')
+            assert button.get_attribute('aria-pressed') == 'true'
+            connector = ' puis ' if lang == 'fr' else ' then '
+            assert connector.join(pair) in page.inner_text('#result')
+        # Project the midpoint of the first x arrow into screen coordinates.
+        x, y = page.evaluate("""() => {
+          const p = places.paths, {x, y} = pathArrows[0];
+          return [width/2 + zoom()*(p.x-camera.x+p.size*(x*cos(p.angle)-y*sin(p.angle))),
+                  height/2 + zoom()*(p.y-camera.y+p.size*(x*sin(p.angle)+y*cos(p.angle)))];
+        }""")
+        if page.viewport_size['width'] < 800:
+            page.touchscreen.tap(x, y)
+        else:
+            page.mouse.move(x, y)
+        assert page.locator('[data-relation="0"]').get_attribute('aria-pressed') == 'true'
         page.keyboard.press('Escape')
-    print('Map, languages, CV links and Beilinson puzzle passed', page.viewport_size, flush=True)
+    print('Map, languages, CV links and Beilinson illustration passed', page.viewport_size, flush=True)
 
 
 with ThreadingHTTPServer(('127.0.0.1', 0), QuietHandler) as server, sync_playwright() as pw:

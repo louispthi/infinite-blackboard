@@ -185,11 +185,14 @@ for (let side = 0; side < 2; side++) {
   }
 }
 function paths(detail = 0) {
+  const routes = active === 'paths' ? commutingPaths() : null;
   for (const [i, { a, b, mid, x, y }] of pathArrows.entries()) {
-    const selected = game.route.includes(i);
-    const color = selected ? gold : [blue, white, rose][i % 3];
-    arrow(a, b, mid, color, selected ? 3.5 : 2, 12);
-    lettering('abcdef'[i], x, y - 15, 25, color, 0.04);
+    const route = routes?.findIndex((pair) => pair.includes(i));
+    const color = routes ? [gold, blue][route] || white : [blue, white, rose][i % 3];
+    faded(route === -1 ? 0.38 : 1, () => {
+      arrow(a, b, mid, color, route >= 0 ? 3.5 : 2, 12);
+      lettering('xyz'[i % 3], x, y - 15, 25, color, 0.04);
+    });
   }
   for (let i = 0; i < 3; i++) {
     ring((i - 1) * 162, 0, 18);
@@ -310,7 +313,7 @@ function marginNotes(id) {
       if (height >= (narrow ? 710 : 646)) formula('z³ − 3z = w', 8, 145, 26, 0.03, 0.9);
       break;
     case 'paths':
-      if (camera.z < 0.87 || hasMoved) formula('db = ea     fa = dc     ec = fb', 0, 97, 22, -0.025, 0.88);
+      if (camera.z < 0.87 || hasMoved) formula('xy = yx     yz = zy     zx = xz', 0, 97, 22, -0.025, 0.88);
       break;
     case 'wukong':
       lettering('Wukong', 0, -228, 41, gold, -0.038, 580);

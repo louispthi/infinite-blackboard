@@ -509,6 +509,15 @@ input[type='range'] {
 .bar button {
   background: #ffffff0d;
 }
+#lab p#result {
+  margin: 8px 0;
+  color: inherit;
+}
+#lab [data-relation] {
+  padding: 7px 10px;
+  background: #ffffff0d;
+}
+#lab [data-relation][aria-pressed='true'],
 .bar button[aria-pressed='true'] {
   background: var(--gold);
   color: #152120;
