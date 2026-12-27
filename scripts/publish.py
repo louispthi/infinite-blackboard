@@ -13,7 +13,7 @@ from urllib.parse import quote
 def files():
     paths = subprocess.check_output([
         'git', 'ls-files', '-z', ':(top,glob)*.html', ':(top,glob)*.css',
-        ':(top,glob)*.js', ':(top,glob)*.pdf', 'assets/',
+        ':(top,glob)*.js', ':(top,glob)*.pdf', 'assets/', 'insights.php',
     ]).decode().split('\0')
     return {name: Path(name).read_bytes() for name in paths if name}
 
@@ -21,6 +21,13 @@ def files():
 def verify(item):
     name, content = item
     url = 'https://louispthibault.com/' + quote(name)
+    if name == 'insights.php':
+        # PHP bytes are verified on the server. GET must execute and refuse.
+        result = subprocess.check_output(['curl', '--silent', '--show-error', '--max-time', '10',
+                                         '--write-out', '%{http_code}', url])
+        if result != b'{"error":405}405':
+            raise RuntimeError('The analytics endpoint did not return the expected method guard')
+        return
     live = subprocess.check_output(['curl', '--fail', '--silent', '--show-error',
                                     '--retry', '2', '--max-time', '10', '--retry-max-time', '20',
                                     url + '?deploy=' + os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT']])

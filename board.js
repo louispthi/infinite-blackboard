@@ -225,6 +225,7 @@ function drift() {
   invalidate();
 }
 function visit(id) {
+  window.boardStats?.open(id);
   restoreBoard();
   if (id === 'wukong') wukong.open(active === 'ranking' ? play.currentChart() : null);
   if (id === 'mckay') return openMcKay();
@@ -730,6 +731,7 @@ function tapFigure(x, y) {
   if (!active) {
     const portal = id === 'quiver' ? portalAt(x, y) : { id };
     if (portal.target) {
+      window.boardStats?.milestone('portal');
       hasMoved = true;
       fly(portal.target);
     } else visit(portal.id);
@@ -865,6 +867,7 @@ function endPointer(e) {
   if (!drag || e.pointerId !== drag.id) return;
   const { kind, moved, unlock } = drag;
   drag = null;
+  if (e.type === 'pointerup' && moved) window.boardStats?.gesture(kind);
   if (kind === 'sketch') {
     if (e.type === 'pointerup') flow.move(...local('flow', ...toWorld(e.clientX, e.clientY)));
     flow.finish(e.type === 'pointerup', moved);
@@ -949,6 +952,7 @@ document.addEventListener('click', (e) => {
     lang = data.language;
     settings.write('language', lang);
     translate();
+    window.dispatchEvent(new Event('board-language'));
     if (active) {
       animation = null;
       buildLab();

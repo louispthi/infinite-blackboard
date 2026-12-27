@@ -32,8 +32,38 @@ jobs:
           "$RUNNER_TEMP/browser/bin/pip" install playwright==1.56.0
           "$RUNNER_TEMP/browser/bin/python" tests/browser.py
 
+  analytics:
+    name: Analytics review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Start disposable demo and run consent and dashboard tests
+        env:
+          REVIEW_DIR: review/screenshots
+        run: |
+          docker compose up -d --build --wait
+          curl --fail --retry 20 --retry-connrefused --retry-delay 1 http://localhost:8090/ -o /dev/null
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.56.0
+          "$RUNNER_TEMP/browser/bin/python" tests/analytics.py
+      - name: Package local copy for Mac, Linux or Windows
+        if: github.event_name == 'pull_request'
+        run: git archive --format=zip --output=review/local-blackboard.zip HEAD
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: blackboard-review
+          path: review/
+          retention-days: 14
+      - name: Stop disposable preview
+        if: always()
+        run: docker compose down
+
   deploy:
-    needs: checks
+    needs: [checks, analytics]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'louispthi/infinite-blackboard'
     environment: production
     concurrency:

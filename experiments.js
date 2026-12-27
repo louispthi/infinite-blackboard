@@ -121,11 +121,14 @@ function refreshLab() {
   invalidate();
 }
 function toggleEdge(i) {
+  window.boardStats?.control('edge');
   if (game.cuts.has(i)) game.cuts.delete(i);
   else game.cuts.add(i);
   refreshLab();
 }
 function chooseArrow(i) {
+  window.boardStats?.control('path');
+  const previousMatches = game.matches.size;
   const side = i < 3 ? 0 : 1;
   game.route[side] = i;
   const [a, b] = game.route;
@@ -134,6 +137,7 @@ function chooseArrow(i) {
     game.found.add(a * 3 + col);
     if (a !== col && game.found.has(col * 3 + a)) game.matches.add(min(a, col) * 3 + max(a, col));
   }
+  if (previousMatches < 3 && game.matches.size === 3) window.boardStats?.milestone('solved');
   refreshLab();
 }
 function experimentAction(action) {

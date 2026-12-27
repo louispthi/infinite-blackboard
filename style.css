@@ -1505,3 +1505,40 @@ body:has(#ade[open]) :is(header, .tools, #lab) {
     gap: 6px;
   }
 }
+
+/* The memory point is an invitation, never a blocking prompt. */
+#remember {
+  position:absolute; left:var(--edge); bottom:calc(var(--bottom) + 61px);
+  font: 500 21px Hand; color:#d0dfd3; gap:3px; z-index:1;
+  padding:4px; transform:rotate(-4deg); text-shadow:0 1px 4px #000;
+}
+#remember svg {width:31px;height:28px}
+#remember.remembering, #remember:hover {color:#95e5c8}
+body.playing #remember, body.beneath #remember, .atlas :is(header,.tools,#remember,#hint) {display:none}
+#memory {padding:30px 32px; background:#132321 url(assets/slate.webp) center/1200px; background-blend-mode:soft-light}
+#memory h2 {margin:9px 0 18px; font-size:38px}
+#memory .memo-kicker {font-size:11px; letter-spacing:1.4px; text-transform:uppercase; color:#abe6cd; padding-right:35px}
+.memo-diagram {display:flex;align-items:center;justify-content:space-around;padding:6px 16px 9px; font:26px Hand;color:#98dbc5;gap:12px}
+.memo-diagram b {position:relative;text-align:center; line-height:1.05}
+.memo-diagram i {flex:1; border-top:1px dashed #a4d7c4aa; transform:rotate(-3deg)}
+.memo-diagram b:last-child {color:var(--gold);transform:rotate(3deg)}
+.memo-diagram small {display:block;font:12px Sans;color:#d3ded9}
+#memory summary,#memory #memNote,#myTrail button {color:#9fe2cc;cursor:pointer}
+#memory details p,.mem-small,#myTrail {font-size:13px}
+#memory .pill {border:1px solid #f6f3e97a;min-height:43px;padding:8px 14px}
+#memory .pill:hover {border-color:#ffdd83}
+.mem-actions {display:flex; flex-wrap:wrap;gap:10px}
+.mem-actions button {flex:1}
+#myTrail div {border-top:1px dashed #ffffff40;padding:8px 0;overflow-wrap:anywhere}
+@media (max-width:790px),(max-height:545px) {
+  #remember {left:calc(var(--edge) + 48px);bottom:calc(var(--bottom) + 62px);padding:6px}
+  #remember span {display:none}
+  #memory {padding:26px 20px;font-size:14px}
+  #memory h2 {font-size:31px}
+}
+@media (max-height:545px) and (orientation:landscape) {
+  #remember {left:var(--edge);bottom:calc(var(--bottom) + 49px)}
+}
+#memory details {margin:9px 0}
+#clockTest {display:block;width:100%;accent-color:#ffdd83}
+#clockAnswer {display:block;color:var(--gold);margin:7px 0}

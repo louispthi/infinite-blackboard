@@ -11,6 +11,8 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn('assets/mark.png', public)
         self.assertIn('board.js', public)
         self.assertIn('style.css', public)
+        self.assertEqual([name for name in public if name.endswith('.php')], ['insights.php'])
+        self.assertFalse(any(name.startswith('analytics/') for name in public))
         self.assertNotIn('README.md', public)
         self.assertFalse(any(path.startswith(('.', 'tests/', 'scripts/')) for path in public))
 

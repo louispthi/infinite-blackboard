@@ -197,6 +197,7 @@ function crossesSecret(a, b) {
   return hypot(x + t * dx, (y - relationY) * vertical + t * dy) < radius;
 }
 function revealBoard() {
+  window.boardStats?.milestone('secret');
   stopChalk();
   const { x, y, size, angle } = places.forbidden;
   const cx = width / 2 + (x - relationY * size * sin(angle) - camera.x) * zoom();

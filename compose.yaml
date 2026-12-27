@@ -1,0 +1,26 @@
+name: blackboard-preview
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      MARIADB_DATABASE: blackboard_demo
+      MARIADB_USER: demo
+      MARIADB_PASSWORD: local-only
+    tmpfs: /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 4s
+      retries: 40
+  web:
+    build:
+      context: .
+      dockerfile: analytics/preview/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${BOARD_BIND:-127.0.0.1}:8090:8090"
+    environment:
+      BOARD_ORIGIN: ${BOARD_ORIGIN:-http://localhost:8090}
