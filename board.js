@@ -406,8 +406,8 @@ function nestedFigure(id, size) {
   group(x, y, 0, ratio, () =>
     faded(detail, () => {
       if (isQuiver) {
-        formula('db = ea', 0, 109, 28, 0, 0.95, blue);
-        lettering(t('another way?', 'un autre chemin ?'), 0, -134, 31, gold, -0.04);
+        formula('xy = yx', 0, 109, 28, 0, 0.95, blue);
+        lettering(label('paths'), 0, -134, 31, gold, -0.04);
       }
       nestedFigure(isQuiver ? 'paths' : 'quiver', size * ratio);
     }),
@@ -496,11 +496,7 @@ function chalkRoutes(id, x, y) {
         .map((edge) => [vertices[start], ...edge.points, vertices[edge.to]]);
     }
     case 'paths': {
-      // Follow the selected pair and its commuting path. Start with db = ea.
-      const [first = 1, second = 3] = game.route;
-      const routes = [[first, second]];
-      if (first !== second - 3) routes.push([second - 3, first + 3]);
-      return routes.map((route) =>
+      return commutingPaths().map((route) =>
         route.flatMap((i) => {
           const { a, b, mid } = pathArrows[i];
           return arcPoints(a, b, mid);
@@ -705,6 +701,8 @@ function clearHover() {
 }
 function markHover(x, y) {
   const id = tool === 'hand' && !space && !active ? hit(...toWorld(x, y)) : null;
+  if (active === 'paths' && tool === 'hand' && !space)
+    inspectArrow('paths', ...local('paths', ...toWorld(x, y)), true);
   const hint = $('#hint');
   if (id !== hover) {
     hover = id;
@@ -738,25 +736,25 @@ function tapFigure(x, y) {
     return;
   }
   if (puzzles.has(id)) return puzzles.tap(id, u, v);
-  if (id === 'quiver' || id === 'paths') {
-    let best = Infinity,
-      index = -1;
-    const candidates = id === 'quiver' ? edges : pathArrows;
-    candidates.forEach((edge, i) => {
-      const pts = edge.points || arcPoints(edge.a, edge.b, edge.mid);
-      for (const [a, b] of pts) {
-        const d = hypot(a - u, b - v);
-        if (d < best) {
-          best = d;
-          index = i;
-        }
+  if (id === 'quiver' || id === 'paths') inspectArrow(id, u, v);
+}
+function inspectArrow(id, u, v, hoverOnly = false) {
+  let best = id === 'paths' ? 28 : 15;
+  let index = -1;
+  const candidates = id === 'quiver' ? edges : pathArrows;
+  candidates.forEach((edge, i) => {
+    for (const [a, b] of edge.points || arcPoints(edge.a, edge.b, edge.mid)) {
+      const d = hypot(a - u, b - v);
+      if (d < best) {
+        best = d;
+        index = i;
       }
-    });
-    if (id === 'paths' && best < 28) chooseArrow(index);
-    if (id === 'quiver' && best < 15) {
-      toggleEdge(index);
     }
-  }
+  });
+  if (index < 0) return;
+  if (id === 'quiver') return toggleEdge(index);
+  // Put the pointed arrow on the gold path, whether it starts or ends the product.
+  showRelation(index < 3 ? index : (index - 1) % 3, hoverOnly);
 }
 function pinchInfo() {
   const [[x, y], [a, b]] = pointers.values();
@@ -965,7 +963,7 @@ document.addEventListener('click', (e) => {
     selectTool('draw');
   }
   if (data.do) experimentAction(data.do);
-  if (data.path != null) chooseArrow(+data.path);
+  if (data.relation != null) showRelation(+data.relation);
   if (data.edge != null) toggleEdge(+data.edge);
 });
 $('dialog').addEventListener('close', () => {
