@@ -38,6 +38,7 @@
   let enabled = false,
     queue = [],
     sending,
+    drainRequested = false,
     timer,
     listeners,
     settle;
@@ -191,21 +192,50 @@
     stop();
     labelBadge();
   }
+  function stillConsenting() {
+    // Same-tab storage loss does not dispatch a storage event here.
+    const saved = settings.read(pref, 'off');
+    if (saved === 'yes') return true;
+    choice = saved === 'erase' ? 'erase' : 'off';
+    stop();
+    labelBadge();
+    if (panel.open) panel.close();
+    return false;
+  }
   function flush() {
-    if (!enabled || !queue.length || sending) return sending;
-    const now = Date.now(),
-      epoch = generation;
-    const events = queue
-      .splice(0)
-      .map(({ time, ...e }) => ({ ...e, age: clamp(round((now - time) / 1000), 0, 60) }));
-    sending = request('track', { ...context(), events })
-      .catch((code) => {
-        if (code === 410 && epoch === generation) forget();
-      })
-      .finally(() => {
-        sending = null;
-      });
+    if (!enabled || !stillConsenting() || !queue.length) return sending;
+    // Coalesce overlapping pause/inspect/timer calls. Never race two track
+    // requests for the first session cookie, even during pagehide.
+    if (sending) {
+      drainRequested = true;
+      return sending;
+    }
+    const epoch = generation;
+    sending = drain(epoch).finally(() => {
+      if (epoch === generation) sending = null;
+    });
     return sending;
+  }
+  async function drain(epoch) {
+    // One automatic follow-up for events added during the initial request.
+    // A later batch needs a fresh flush signal. Never retry ambiguous writes.
+    let first = true;
+    while (epoch === generation && enabled && queue.length) {
+      if (!first && !stillConsenting()) return;
+      drainRequested = false;
+      const now = Date.now();
+      const events = queue
+        .splice(0)
+        .map(({ time, ...e }) => ({ ...e, age: clamp(round((now - time) / 1000), 0, 60) }));
+      try {
+        await request('track', { ...context(), events });
+      } catch (code) {
+        if (code === 410 && epoch === generation) forget();
+        return;
+      }
+      if (!first && !drainRequested) return;
+      first = false;
+    }
   }
   function control(name) {
     add('click', current(), name);
@@ -261,6 +291,8 @@
   function stop() {
     enabled = false;
     generation++;
+    sending = null;
+    drainRequested = false;
     queue = [];
     listeners?.abort();
     clearInterval(timer);
@@ -386,7 +418,7 @@
       <p>${t('Chalk marks and language stay in this browser. With your permission, two first-party cookies let me count visits and see how this board is explored.', 'Les traits et la langue restent dans ce navigateur. Avec votre accord, deux témoins internes me permettent de compter les visites et de comprendre votre parcours.')}</p>
       <p>${t('I record sections, actions, approximate board locations, active time, known referral sites, browser family, operating system and device category. No raw links, drawings or IPs in analytics.', 'Je mesure les rubriques, actions, positions approximatives, temps actif, sites référents connus, familles de navigateurs, systèmes et types d’appareils. Aucun lien brut, dessin ou adresse IP dans ces mesures.')}</p>
       <details><summary>${t('How it works & privacy', 'Fonctionnement et confidentialité')}</summary>
-        <p>${t('A random browser ID lasts 90 days from opt-in. A second ID resets after 30 minutes of inactivity. Your browser sends these automatically. Page scripts cannot read their values. Clearing cookies breaks the link and prevents later self-service deletion.', 'Un identifiant aléatoire dure 90 jours à compter de votre accord. Le second change après 30 minutes d’inactivité. Votre navigateur les envoie automatiquement. Les scripts de la page ne peuvent pas lire leur valeur. Effacer les témoins rompt le lien et empêche une suppression ultérieure en libre-service.')}</p>
+        <p>${t('A random browser ID lasts up to 90 days from opt-in. If your browser clears the saved choice, measurement stays off until you opt in again. A second ID resets after 30 minutes of inactivity. Your browser sends these automatically. Page scripts cannot read their values. Clearing cookies breaks the link and prevents later self-service deletion.', 'Un identifiant aléatoire dure au plus 90 jours à compter de votre accord. Si votre navigateur efface votre choix, la mesure reste désactivée jusqu’à votre prochain accord. Le second change après 30 minutes d’inactivité. Votre navigateur les envoie automatiquement. Les scripts de la page ne peuvent pas lire leur valeur. Effacer les témoins rompt le lien et empêche une suppression ultérieure en libre-service.')}</p>
         <p>${policy()}</p>
         ${!optedIn && !pending ? `
           <p>${t('A previous cookie can reconnect your history if you opt in again.', 'Un témoin existant peut rétablir votre historique si vous acceptez de nouveau.')}</p>
@@ -426,7 +458,7 @@
     try {
       if (sending) await sending;
       if (queue.length) await flush();
-      if (!enabled) return;
+      if (!enabled || !target.isConnected || !stillConsenting()) return;
       const data = await request('inspect', { before });
       if (!enabled || !target.isConnected) return;
       if (!before) {
@@ -581,11 +613,7 @@
     }
   });
   addEventListener('pageshow', (e) => {
-    if (e.persisted && settings.read(pref, 'off') !== 'yes') {
-      stop();
-      choice = 'off';
-      labelBadge();
-    }
+    if (e.persisted) stillConsenting();
   });
   // A local preference can outlive a deleted visitor cookie. Check it before measuring.
   if (choice === 'yes') {

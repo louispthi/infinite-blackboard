@@ -2,6 +2,7 @@ import hashlib
 import unittest
 from unittest.mock import patch
 
+from scripts.release import security_headers
 from scripts.publish import files, verify, verify_headers, version_assets, versioned
 
 
@@ -62,12 +63,28 @@ class WebsiteTests(unittest.TestCase):
         self.assertNotEqual(first['index.html'], second['index.html'])
         self.assertEqual(first['index.html'].split(b'<script')[1], second['index.html'].split(b'<script')[1])
 
+    @staticmethod
+    def headers(name):
+        return ''.join(f'{k}: {v}\r\n' for k, v in security_headers(name).items()).encode()
+
+    def test_security_header_guard(self):
+        for name in ('', 'index.html', 'observatory.html', 'assets/hand.woff2'):
+            raw = b'HTTP/2 200\r\nCache-Control: no-cache\r\n' + self.headers(name)
+            if name.endswith('.woff2'):
+                with self.assertRaisesRegex(RuntimeError, 'Font MIME'):
+                    verify_headers(name, 'no-cache', raw, name)
+                raw += b'Content-Type: font/woff2\r\n'
+            verify_headers(name, 'no-cache', raw, name)
+            for key in security_headers(name):
+                with self.assertRaisesRegex(RuntimeError, 'mismatch'):
+                    verify_headers(name, 'no-cache', raw.replace(key.encode(), b'Missing'), name)
+
     def test_cache_header_guard(self):
         policy = 'public, max-age=3600'
-        verify_headers('script', policy, b'HTTP/1.1 200 OK\r\n\r\nHTTP/2 200\r\ncache-control: max-age=3600, public\r\n')
+        verify_headers('script', policy, b'HTTP/1.1 200 OK\r\n\r\nHTTP/2 200\r\ncache-control: max-age=3600, public\r\nContent-Type: application/javascript\r\n' + self.headers('app.js'), 'app.js')
         for header in ('', 'Cache-Control: public, max-age=604800', 'Cache-Control: public, max-age=3600\nCache-Control: private'):
             with self.assertRaisesRegex(RuntimeError, 'Cache-Control mismatch'):
-                verify_headers('script', policy, ('HTTP/2 200\n' + header).encode())
+                verify_headers('script', policy, ('HTTP/2 200\n' + header).encode(), 'app.js')
 
     @patch('scripts.publish.subprocess.check_output', return_value=b'error')
     def test_homepage_probe_has_no_retries(self, curl):

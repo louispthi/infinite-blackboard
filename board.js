@@ -1042,9 +1042,12 @@ window.addEventListener('blur', () => {
   clearHover();
 });
 for (const el of all('[data-icon]')) el.outerHTML = icon(el.dataset.icon);
-$('#colors').innerHTML = Object.entries(chalks)
-  .map(([key, value]) => `<button data-color="${key}" style="--color:${value}"></button>`)
-  .join('');
+for (const [key, value] of Object.entries(chalks)) {
+  const swatch = document.createElement('button');
+  swatch.dataset.color = key;
+  swatch.style.setProperty('--color', value);
+  $('#colors').append(swatch);
+}
 selectTool(tool);
 translate();
 resize();

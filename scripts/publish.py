@@ -13,9 +13,9 @@ from urllib.parse import quote
 
 
 if __package__:
-    from .release import cache_policy
+    from .release import cache_policy, security_headers
 else:
-    from release import cache_policy
+    from release import cache_policy, security_headers
 
 
 def versioned(name, data):
@@ -81,16 +81,25 @@ def verify(item):
             raise RuntimeError('Live file mismatch: ' + url)
         if policy:
             headers.seek(0)
-            verify_headers(url, policy, headers.read())
+            verify_headers(url, policy, headers.read(), name)
 
 
-def verify_headers(url, policy, raw):
+def verify_headers(url, policy, raw, name):
     # A CONNECT proxy or a retry can precede the final response.
     response = raw.replace(b'\r\n', b'\n').strip().split(b'\n\n')[-1]
     headers = BytesParser().parsebytes(response.partition(b'\n')[2])
     actual = sorted(d.strip().lower() for h in headers.get_all('Cache-Control', []) for d in h.split(','))
     if actual != sorted(policy.split(', ')):
         raise RuntimeError('Cache-Control mismatch: ' + url + ' expected ' + policy + ' got ' + str(actual))
+    for key, value in security_headers(name).items():
+        if headers.get_all(key, []) != [value]:
+            raise RuntimeError(f'{key} mismatch: {url}')
+    if name.endswith('.woff2') and headers.get_content_type() != 'font/woff2':
+        raise RuntimeError('Font MIME mismatch: ' + url)
+    if name.endswith(('.js', '.css')):
+        allowed = ('text/css',) if name.endswith('.css') else ('application/javascript', 'text/javascript')
+        if headers.get_content_type() not in allowed:
+            raise RuntimeError('Asset MIME mismatch: ' + url)
 
 
 def publish(ssh):

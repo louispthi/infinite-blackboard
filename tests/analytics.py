@@ -4,8 +4,12 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import time
 from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.release import security_headers
 
 URL = 'http://localhost:8090'
 SHOTS = Path(os.environ.get('REVIEW_DIR', '/tmp/blackboard-review'))
@@ -213,11 +217,98 @@ def withdrawal_storage_failure(b):
     ctx.close()
 
 
+def storage_eviction(b):
+    # Simulate script storage disappearing independently of HTTP cookies.
+    for pending in (False, True):
+        ctx=b.new_context()
+        p=ctx.new_page()
+        p.goto(URL)
+        p.click('#remember'); p.click('#optIn'); p.wait_for_selector('#myTrail div')
+        if pending:
+            p.route('**/insights.php', lambda r:r.abort())
+            p.click('#forgetMe')
+            p.wait_for_function("document.querySelector('#memNote').innerText.includes('pending')")
+            p.unroute('**/insights.php')
+        before=cookies(ctx)['visitor']['value']
+        requests=[]
+        p.on('request',lambda r:requests.append(r.url) if 'insights.php' in r.url else None)
+        if not pending:
+            p.click('#memClose')
+            p.evaluate("""localStorage.clear(); boardStats.control('draw');
+                window.dispatchEvent(new Event('blur'))""")
+            assert not p.evaluate('!!window.boardStats')
+            assert p.evaluate("localStorage.getItem('lpt.analytics-v1')") is None
+        else:
+            p.evaluate('localStorage.clear()')
+        p.reload()
+        p.click('#map'); p.keyboard.press('Escape')
+        p.click('#remember'); p.click('#memory summary')
+        assert p.is_visible('#optIn') and not p.evaluate('!!window.boardStats')
+        assert cookies(ctx)['visitor']['value']==before and not requests
+        p.click('#erasePrevious')
+        p.wait_for_function("document.querySelector('#memNote').innerText.includes('erased')")
+        assert not cookies(ctx)
+        ctx.close()
+    print('Missing consent and pending deletion preferences stay private',flush=True)
+
+
+def slow_exit(b):
+    for withdraw in (False, True):
+        ctx=b.new_context()
+        post(ctx,'enroll',consent=1)
+        p=ctx.new_page()
+        p.add_init_script("""localStorage.setItem('lpt.analytics-v1', JSON.stringify('yes'));
+          const originalFetch = window.fetch;
+          window.batches = [];
+          window.fetch = async (url, options) => {
+            if (url === '/insights.php' && JSON.parse(options.body).action === 'track') {
+              batches.push(options.keepalive);
+              if (batches.length === 1) await new Promise(resolve => window.releaseTrack = resolve);
+            }
+            return originalFetch(url, options);
+          };""")
+        p.goto(URL)
+        p.wait_for_function('!!window.releaseTrack')
+        p.evaluate("""boardStats.control('draw');
+            window.dispatchEvent(new Event('blur'));
+            window.dispatchEvent(new Event('pagehide'));""")
+        assert p.evaluate('batches')==[True]
+        if withdraw:
+            p.click('#remember'); p.click('#forgetMe')
+            p.wait_for_function("document.querySelector('#memNote').innerText.includes('erased')")
+            with p.expect_response(lambda r:r.url.endswith('/insights.php')) as resp:
+                p.evaluate('releaseTrack()')
+            assert resp.value.status==410
+            assert not p.evaluate('!!window.boardStats') and not cookies(ctx)
+            assert p.evaluate('batches')==[True]
+        else:
+            with p.expect_response(lambda r:r.url.endswith('/insights.php') and
+                                   r.request.post_data_json['events'][0]['element']=='draw') as resp:
+                p.evaluate('releaseTrack()')
+            assert resp.value.status==200
+            assert p.evaluate('batches')==[True,True]
+            history=post(ctx,'inspect')
+            assert sum(e['element']=='draw' for e in history['events'])==1
+            alias=history['visitor']['alias']
+            assert sql(f"SELECT COUNT(*) FROM sessions JOIN visitors ON visitor_id=visitors.id WHERE alias='{alias}'")=='1'
+            post(ctx,'erase')
+        ctx.close()
+    print('Delayed first session, repeated pause and withdrawal passed',flush=True)
+
+
 def dashboard(b):
     ctx=b.new_context(viewport=dict(width=1350,height=920))
     p=ctx.new_page()
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    # The demo PHP server has no .htaccess. Apply the release policies to both documents.
+    def document(route):
+        name=route.request.url.split('/')[-1].split('#')[0]
+        response=route.fetch()
+        route.fulfill(response=response,headers={**response.headers,**security_headers(name)})
+    ctx.route(URL+'/*.html',document)
+    ctx.add_init_script("addEventListener('securitypolicyviolation', e => console.error('CSP:' + e.effectiveDirective))")
+    ctx.on('console',lambda m:errors.append(m.text[:160]) if m.text.startswith('CSP:') else None)
     p.goto(URL+'/observatory.html')
     p.wait_for_selector('#error:not(:empty)')
     p.fill('#key','chalk');p.click('#login button')
@@ -230,6 +321,8 @@ def dashboard(b):
     p.wait_for_selector('[data-period="90"]')
     p.click('[data-tab=exploration]')
     p.locator('#mapInfo').filter(has_text='seconds').wait_for()
+    p.frame_locator('#atlas iframe').locator('#board').wait_for()
+    p.wait_for_function("!!document.querySelector('#atlas iframe').contentWindow.atlas")
     shot(p,'03-atlas')
     p.select_option('#layer','clicks')
     p.select_option('#jump','quiver')
@@ -263,5 +356,7 @@ with sync_playwright() as playwright:
     identity(browser)
     public_site(browser)
     withdrawal_storage_failure(browser)
+    storage_eviction(browser)
+    slow_exit(browser)
     dashboard(browser)
     browser.close()

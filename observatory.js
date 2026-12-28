@@ -574,7 +574,7 @@ function retention() {
         }),
       ),
     )}
-    ${card('What the server can see', 'A repeat is positive evidence of a cookie being sent again.', '<p>Silence cannot distinguish a missing cookie from a person who never returned. Clearing the visitor cookie ends recognition. The next consent creates a new identity.</p><p>The 90-day lifetime is a ceiling. Browser policies may shorten it. Expired and erased records leave the sample, so this is not a survival estimate.</p>')}</div>`;
+    ${card('What the server can see', 'A repeat is positive evidence of a cookie being sent again.', '<p>An unobserved return can look like no return at all. A browser may clear the local consent preference while keeping the cookie. Measurement then pauses until the visitor opts in again. Clearing the visitor cookie ends recognition. The next consent creates a new identity.</p><p>The 90-day lifetime is a ceiling. Browser policies may shorten it. Expired and erased records leave the sample, so this is not a survival estimate.</p>')}</div>`;
 }
 function render() {
   if (!data) return;

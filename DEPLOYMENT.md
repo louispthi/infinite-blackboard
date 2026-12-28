@@ -37,6 +37,12 @@ Publication requires Apache-compatible `<If>` expressions on `REQUEST_URI` and `
 
 After the first rollout, use Chrome DevTools → Network with **Disable cache** unchecked. Load the homepage, navigate away and return via the address bar. Inspect the HTML response for `no-cache` and the script requests for `?v=` and `max-age=3600`. Already open tabs and previously cached responses cannot be invalidated remotely. Old version strings do not preserve historical file contents.
 
+## Browser security headers
+
+The same managed block applies response headers to the exact static paths. The board allows same-origin framing for the atlas, data images for the generated chalk cursors, and only same-origin scripts and styles. The dashboard disallows embedding and permits its inline chart styling. Both pages block native form submission (dashboard actions use same-origin fetch). The private JSON endpoint keeps its own restrictive PHP headers. Fonts use `ForceType font/woff2` and the verifier checks MIME types before accepting a release with `nosniff`.
+
+**HSTS is host-wide.** The initial HTTPS policy lasts five minutes and excludes subdomains and preload. A successful HTTPS response can refresh that duration. Restoring files does not undo a browser's remembered policy. Before extending it, verify the certificate renewal process, canonical redirects, fonts, drawing tools, dashboard login and atlas on the live origin. After a successful observation period, raise `HSTS_SECONDS` in `scripts/release.py` and its rollout assertion in `tests/test_release.py` through separate reviewed changes. Suggested stages are 86400 seconds, 2592000 seconds and finally 31536000 seconds. No increase is automatic. To withdraw the policy, serve `max-age=0` over working HTTPS, which takes effect when a browser receives it.
+
 ## Verify or recover
 
 The server checks every published file against the staged content. GitHub then checks static files and the homepage over HTTPS and verifies PHP executes by checking its expected GET refusal. A successful check does not validate the private database configuration. A failed verification, timeout waiting for confirmation or ordinary disconnect triggers restoration of the files changed in that run.

@@ -1,12 +1,23 @@
 """Exercise the real static site in a local Chromium browser."""
 import shutil
+import sys
+from pathlib import Path
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 from playwright.sync_api import sync_playwright
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.release import security_headers
+
+
 class QuietHandler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        for name, value in security_headers(self.path.split('?')[0].lstrip('/')).items():
+            self.send_header(name, value)
+        super().end_headers()
+
     def log_message(self, *args):
         pass
 
@@ -104,9 +115,16 @@ with ThreadingHTTPServer(('127.0.0.1', 0), QuietHandler) as server, sync_playwri
     for w, h in [(390, 844), (1280, 800)]:
         page = browser.new_page(viewport=dict(width=w, height=h), has_touch=w < 800, reduced_motion='reduce')
         page.set_default_timeout(15000)
+        page.on('console', lambda m: errors.append(m.text[:140]) if m.text.startswith('CSP:') else None)
+        page.add_init_script("addEventListener('securitypolicyviolation', e => console.error('CSP:' + e.effectiveDirective))")
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('response', lambda r: errors.append(r.url) if r.status >= 400 else None)
         page.goto(f'http://127.0.0.1:{server.server_port}/')
+        for action in ('draw', 'erase'):
+            page.click(f'[data-action="{action}"]')
+            assert 'data:image' in page.locator('#board').evaluate('el => getComputedStyle(el).cursor')
+        assert page.locator('[data-color]').first.evaluate("el => !!el.style.getPropertyValue('--color')")
+        page.click('[data-action="hand"]')
         if w == 390:
             annotations(page)
         navigation(page)
