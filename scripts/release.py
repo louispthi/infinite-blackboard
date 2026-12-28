@@ -20,6 +20,29 @@ def cache_policy(name):
         return 'public, max-age=2592000'
 
 
+# Start small. A browser retains HSTS even if a deployment is rolled back.
+HSTS_SECONDS = 300
+BASE_CSP = ("default-src 'self'; script-src 'self'; base-uri 'none'; object-src 'none'; "
+            "connect-src 'self'; font-src 'self'; form-action 'none'; ")
+BOARD_CSP = BASE_CSP + ("style-src 'self'; img-src 'self' data:; "
+                        "frame-src 'none'; frame-ancestors 'self'")
+DASHBOARD_CSP = BASE_CSP + ("style-src 'self' 'unsafe-inline'; img-src 'self'; "
+                            "frame-src 'self'; frame-ancestors 'none'")
+
+
+def security_headers(name):
+    dashboard = name == 'observatory.html'
+    headers = {
+        'Strict-Transport-Security': f'max-age={HSTS_SECONDS}',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer' if dashboard else 'strict-origin-when-cross-origin',
+        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    }
+    if not name or name.endswith('.html'):
+        headers['Content-Security-Policy'] = DASHBOARD_CSP if dashboard else BOARD_CSP
+    return headers
+
+
 BEGIN = b'# BEGIN blackboard cache'
 END = b'# END blackboard cache'
 
@@ -32,19 +55,25 @@ def cache_config(original, names):
         if policy:
             if not re.fullmatch(r'[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*', name):
                 raise ValueError('Invalid cache filename')
-            groups.setdefault(policy, []).append(re.escape(name))
+            key = (policy, tuple(security_headers(name).items()), name.endswith('.woff2'))
+            groups.setdefault(key, []).append(re.escape(name))
             if name == 'index.html':
-                groups[policy].append('')  # DirectoryIndex may expose / or /index.html.
+                groups[key].append('')  # DirectoryIndex may expose / or /index.html.
     rules = []
-    for policy, filenames in groups.items():
+    for (policy, headers, font), filenames in groups.items():
         rules.extend([
             f'<If "%{{REQUEST_URI}} =~ m#^/(?:{"|".join(filenames)})$#">',
             '    Header unset Expires',
             '    Header always unset Expires',
             '    Header always unset Cache-Control',
             f'    Header set Cache-Control "{policy}"',
-            '</If>',
         ])
+        if font:
+            rules.append('    ForceType font/woff2')
+        for key, value in headers:
+            rules.append(f'    Header unset {key}')
+            rules.append(f'    Header always set {key} "{value}"')
+        rules.append('</If>')
     block = BEGIN + b'\n' + '\n'.join(rules).encode() + b'\n' + END
     if BEGIN not in original and END not in original:
         return original + (b'\n' if original and not original.endswith(b'\n') else b'') + block + b'\n'

@@ -128,3 +128,16 @@ class ReleaseTests(unittest.TestCase):
             targets = [call.args[1].name for call in replace.call_args_list]
         self.assertEqual(targets, ['board.js', 'index.html', '.htaccess', '.htaccess', 'index.html', 'old.png'])
         self.assertEqual((self.root / '.htaccess').read_bytes(), original)
+
+    def test_separate_document_policies(self):
+        self.publish({'index.html': 'board', 'observatory.html': 'owner', 'assets/a.woff2': 'font'})
+        config = (self.root / '.htaccess').read_text()
+        self.assertIn('ForceType font/woff2', config)
+        self.assertIn('Strict-Transport-Security "max-age=300"', config)
+        self.assertNotIn('includeSubDomains', config)
+        board, owner = [rule for rule in config.split('</If>') if 'Content-Security-Policy' in rule]
+        self.assertIn("img-src 'self' data:", board)
+        self.assertNotIn('unsafe-inline', board)
+        self.assertIn("frame-ancestors 'self'", board)
+        self.assertIn("frame-ancestors 'none'", owner)
+        self.assertIn("frame-src 'self'", owner)
