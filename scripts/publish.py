@@ -2,7 +2,9 @@
 import concurrent.futures
 import hashlib
 import io
-import os
+import re
+import tempfile
+from email.parser import BytesParser
 from pathlib import Path
 import shlex
 import subprocess
@@ -10,25 +12,56 @@ import zipfile
 from urllib.parse import quote
 
 
+if __package__:
+    from .release import cache_policy
+else:
+    from release import cache_policy
+
+
+def versioned(name, data):
+    return name + '?v=' + hashlib.sha256(data).hexdigest()[:16]
+
+
+def version_assets(site):
+    # Rewrite leaf dependencies first so a font change also changes the CSS URL.
+    result = site.copy()
+    urls = {name: versioned(name, data) for name, data in site.items()
+            if cache_policy(name) and not name.endswith(('.html', '.js', '.css'))}
+    # Match literal relative paths in quotes or CSS url(...), never arbitrary URLs.
+    pattern = re.compile(r"""(?<=["'(])([A-Za-z0-9_./-]+)(?=["')])""")
+    for suffixes in [('.js', '.css'), ('.html',)]:
+        built = {}
+        for name, data in site.items():
+            if name.endswith(suffixes):
+                result[name] = pattern.sub(lambda m: urls.get(m[0], m[0]), data.decode()).encode()
+                built[name] = versioned(name, result[name])
+        urls.update(built)
+    return result
+
+
 def files():
     names = Path(__file__).with_name('public-files.txt').read_text().splitlines()
     tracked = set(subprocess.check_output(['git','ls-files','-z']).decode().split('\0'))
     if not names or not set(names) <= tracked or any(Path(n).is_symlink() for n in names):
         raise ValueError('Release manifest must contain tracked regular files')
-    return {name: Path(name).read_bytes() for name in names}
+    return version_assets({name: Path(name).read_bytes() for name in names})
 
 
 def make_package(site):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        built = {}
         for name, data in site.items():
             archive.writestr(name, data)
     return buffer.getvalue()
 
 
+SITE = 'https://louispthibault.com/'
+
+
 def verify(item):
     name, content = item
-    url = 'https://louispthibault.com/' + quote(name)
+    url = SITE + quote(name)
     if name == 'insights.php':
         # PHP bytes are verified on the server. GET must execute and refuse.
         result = subprocess.check_output(['curl', '--silent', '--show-error', '--max-time', '10',
@@ -36,11 +69,28 @@ def verify(item):
         if result != b'{"error":405}405':
             raise RuntimeError('The analytics endpoint did not return the expected method guard')
         return
-    live = subprocess.check_output(['curl', '--fail', '--silent', '--show-error',
-                                    '--retry', '2', '--max-time', '10', '--retry-max-time', '20',
-                                    url + '?deploy=' + os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT']])
-    if live != content:
-        raise RuntimeError('Live file mismatch: ' + url)
+    policy = cache_policy(name)
+    if policy and name and not name.endswith('.html'):
+        url = versioned(url, content)
+    with tempfile.NamedTemporaryFile() as headers:
+        live = subprocess.check_output([
+            'curl', '--fail', '--silent', '--show-error', '--retry', '2', '--max-time', '10',
+            '--retry-max-time', '20', '--dump-header', headers.name, url,
+        ])
+        if live != content:
+            raise RuntimeError('Live file mismatch: ' + url)
+        if policy:
+            headers.seek(0)
+            verify_headers(url, policy, headers.read())
+
+
+def verify_headers(url, policy, raw):
+    # A CONNECT proxy or a retry can precede the final response.
+    response = raw.replace(b'\r\n', b'\n').strip().split(b'\n\n')[-1]
+    headers = BytesParser().parsebytes(response.partition(b'\n')[2])
+    actual = sorted(d.strip().lower() for h in headers.get_all('Cache-Control', []) for d in h.split(','))
+    if actual != sorted(policy.split(', ')):
+        raise RuntimeError('Cache-Control mismatch: ' + url + ' expected ' + policy + ' got ' + str(actual))
 
 
 def publish(ssh):

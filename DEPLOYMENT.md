@@ -23,7 +23,19 @@ The runner packages only tracked files listed in [public-files.txt](scripts/publ
 
 The server locks the deployment, checks the archive digest, stages files outside the document root and backs up changed files. It replaces files individually with mode `644`, putting the homepage last. This avoids partial file writes, although a visitor could see a mix of versions during the switch. The last confirmed manifest lives in `~/.blackboard-deploy/files.json`.
 
-Files removed from Git are removed from the site only if recorded in the previous manifest and unchanged on the server. A manually modified obsolete file stops the release for review. Other untracked files and `.well-known` are left alone. The first managed release establishes the manifest.
+Files removed from Git are removed from the site only if recorded in the previous manifest and unchanged on the server. A manually modified obsolete file stops the release for review. Apart from the cache block below, untracked files and `.well-known` are left alone. The first managed release establishes the manifest.
+
+## Browser caching
+
+On the next page load, HTML and CVs must revalidate with the server (`no-cache`). A browser can reuse an unchanged response after validation. Scripts and styles can stay fresh for one hour, fonts and images for 30 days. The site never applies these rules to the private analytics API.
+
+The release builder adds `?v=` and the first 16 hex digits of each asset’s SHA-256 digest. Keep references as literal relative paths in quotes or CSS `url(...)`. Do not add version strings by hand. The builder processes image, font and PDF references inside scripts and styles before hashing those files for the two HTML pages. For instance, replacing a font changes its URL and the stylesheet URL. This happens in the release package, leaving the source tree unchanged.
+
+On PlanetHoster the installer maintains only the block between `# BEGIN blackboard cache` and `# END blackboard cache` in `public_html/.htaccess`. Keep N0C rules outside these markers. The rules match released static filenames by basename. The installer rejects symlinks and ambiguous markers. It backs up the file outside the web root and restores it on verification failure. The ZIP cannot supply an arbitrary `.htaccess`.
+
+Publication requires Apache-compatible `FilesMatch` and `Header` overrides. The runner checks the actual versioned URLs, response bytes and Cache-Control directives over HTTPS before confirming. If the hosting layer overrides them, review the failed URL and ask PlanetHoster about header overrides before retrying.
+
+After the first rollout, use Chrome DevTools → Network with **Disable cache** unchecked. Load the homepage, navigate away and return via the address bar. Inspect the HTML response for `no-cache` and the script requests for `?v=` and `max-age=3600`. Already open tabs and previously cached responses cannot be invalidated remotely. Old version strings do not preserve historical file contents.
 
 ## Verify or recover
 

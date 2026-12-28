@@ -85,7 +85,7 @@ const labels = {
   rose: ['Pink', 'Rose'],
 };
 const label = (key) => t(...labels[key]);
-const pdf = () => 'Louis-Philippe-Thibault-' + lang.toUpperCase() + '.pdf';
+const pdf = () => t('Louis-Philippe-Thibault-EN.pdf', 'Louis-Philippe-Thibault-FR.pdf');
 const linkedin = 'https://www.linkedin.com/in/lpthibault/';
 const email = 'louis@louispthibault.com';
 const papers = [

@@ -53,7 +53,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual((self.root / 'index.html').read_text(), 'first')
 
     def test_site_boundary(self):
-        for name in ['.well-known/token', 'assets/../bad.js', '.git/config', 'scripts/release.py', 'assets/demo.php', 'config.php']:
+        for name in ['.htaccess', '.well-known/token', 'assets/../bad.js', '.git/config', 'scripts/release.py', 'assets/demo.php', 'config.php']:
             with self.assertRaises(ValueError):
                 self.publish({'index.html': 'new', name: 'bad'})
         self.assertEqual((self.root / 'index.html').read_text(), 'first')
@@ -63,3 +63,44 @@ class ReleaseTests(unittest.TestCase):
         self.publish({'index.html': 'static'})
         self.assertFalse((self.root / 'insights.php').exists())
         self.assertNotIn('insights.php', (self.base / 'files.json').read_text())
+
+    def test_host_rules_and_permissions_survive_upgrades(self):
+        path = self.root / '.htaccess'
+        original = b'# hosting settings\r\nOptions -Indexes\r\n'
+        path.write_bytes(original)
+        path.chmod(0o640)
+        site = {'index.html': 'new', 'board.js': 'one', 'assets/a.png': 'image', 'cv.pdf': 'cv'}
+        self.publish(site)
+        config = path.read_bytes()
+        self.assertTrue(config.startswith(original))
+        for value in (b'no-cache', b'max-age=3600"', b'max-age=2592000"'):
+            self.assertIn(value, config)
+        path.write_bytes(config + b'# added by host')
+        self.publish(site)
+        self.assertEqual(path.read_bytes(), config + b'# added by host')
+        self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+
+    def test_cache_rollback(self):
+        path = self.root / '.htaccess'
+        for existing in (None, b'# host settings'):
+            if existing is None:
+                path.unlink()
+            else:
+                path.write_bytes(existing)
+            def fail():
+                self.assertIn(b'max-age=3600', path.read_bytes())
+                raise RuntimeError('wrong live headers')
+            with self.assertRaisesRegex(RuntimeError, 'wrong live headers'):
+                self.publish({'index.html': 'new', 'app.js': 'one'}, fail)
+            self.assertEqual(path.read_bytes() if path.exists() else None, existing)
+
+    def test_unsafe_host_config_stops_release(self):
+        path = self.root / '.htaccess'
+        path.write_bytes(b'# BEGIN blackboard cache\n')
+        with self.assertRaises(ValueError):
+            self.publish({'index.html': 'new'})
+        path.unlink()
+        path.symlink_to(self.root / 'index.html')
+        with self.assertRaises(ValueError):
+            self.publish({'index.html': 'new'})
+        self.assertEqual((self.root / 'index.html').read_text(), 'first')

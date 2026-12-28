@@ -1,7 +1,8 @@
+import hashlib
 import unittest
 from unittest.mock import patch
 
-from scripts.publish import files, verify
+from scripts.publish import files, verify, verify_headers, version_assets, versioned
 
 
 class WebsiteTests(unittest.TestCase):
@@ -16,13 +17,12 @@ class WebsiteTests(unittest.TestCase):
         self.assertNotIn('README.md', public)
         self.assertFalse(any(path.startswith(('.', 'tests/', 'scripts/')) for path in public))
 
-    @patch.dict('os.environ', GITHUB_RUN_ID='123', GITHUB_RUN_ATTEMPT='2')
     @patch('scripts.publish.subprocess.check_output', return_value=b'cached')
     def test_stale_content_fails(self, curl):
         with self.assertRaisesRegex(RuntimeError, 'Live file mismatch'):
             verify(('assets/example file.png', b'new'))
         self.assertEqual(curl.call_args.args[0][-1],
-                         'https://louispthibault.com/assets/example%20file.png?deploy=123-2')
+                         versioned('https://louispthibault.com/assets/example%20file.png', b'new'))
 
     @patch('scripts.publish.subprocess.check_output', return_value=b'{"error":405}405')
     def test_php_requires_method_guard(self, curl):
@@ -38,3 +38,33 @@ class WebsiteTests(unittest.TestCase):
             ':(top,glob)*.js',':(top,glob)*.pdf','assets/','insights.php',
         ]).decode().strip('\0').split('\0')
         self.assertEqual(set(files()), set(expected))
+
+    def test_packaged_urls_match_shipped_bytes(self):
+        site = files()
+        for name, data in site.items():
+            if not name.endswith(('.css', '.js', '.pdf', '.png', '.webp', '.woff2')):
+                continue
+            expected = name + '?v=' + hashlib.sha256(data).hexdigest()[:16]
+            self.assertTrue(any(expected.encode() in body for path, body in site.items()
+                                if path.endswith(('.html', '.js', '.css'))), name)
+        self.assertIn(b'Louis-Philippe-Thibault-FR.pdf?v=', site['content.js'])
+        self.assertIn(b'assets/dust.png?v=', site['board.js'])
+        self.assertIn(b'observatory.js?v=', site['observatory.html'])
+        self.assertIn(b'assets/hand.woff2?v=', site['observatory.css'])
+
+    def test_transitive_version_and_stability(self):
+        src = {'index.html': b'<link href="a.css"><script src="b.js"></script>',
+               'a.css': b'url(assets/a.png)', 'assets/a.png': b'old', 'b.js': b'unchanged'}
+        first = version_assets(src)
+        self.assertEqual(first, version_assets(src))
+        second = version_assets({**src, 'assets/a.png': b'new'})
+        self.assertNotEqual(first['a.css'], second['a.css'])
+        self.assertNotEqual(first['index.html'], second['index.html'])
+        self.assertEqual(first['index.html'].split(b'<script')[1], second['index.html'].split(b'<script')[1])
+
+    def test_cache_header_guard(self):
+        policy = 'public, max-age=3600'
+        verify_headers('script', policy, b'HTTP/1.1 200 OK\r\n\r\nHTTP/2 200\r\ncache-control: max-age=3600, public\r\n')
+        for header in ('', 'Cache-Control: public, max-age=604800', 'Cache-Control: public, max-age=3600\nCache-Control: private'):
+            with self.assertRaisesRegex(RuntimeError, 'Cache-Control mismatch'):
+                verify_headers('script', policy, ('HTTP/2 200\n' + header).encode())
