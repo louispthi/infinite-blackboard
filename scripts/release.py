@@ -2,12 +2,58 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
 import sys
 import tempfile
 import zipfile
+
+
+def cache_policy(name):
+    if not name or name.endswith(('.html', '.pdf')):
+        return 'no-cache'
+    if name.endswith(('.js', '.css')):
+        return 'public, max-age=3600'
+    if name.endswith(('.woff2', '.png', '.webp', '.jpg', '.svg')):
+        return 'public, max-age=2592000'
+
+
+BEGIN = b'# BEGIN blackboard cache'
+END = b'# END blackboard cache'
+
+
+def cache_config(original, names):
+    # Keep hosting rules byte-for-byte, including non-UTF8 comments.
+    groups = {}
+    for name in sorted(names):
+        policy = cache_policy(name)
+        if policy:
+            if not re.fullmatch(r'[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*', name):
+                raise ValueError('Invalid cache filename')
+            groups.setdefault(policy, []).append(re.escape(name))
+            if name == 'index.html':
+                groups[policy].append('')  # DirectoryIndex may expose / or /index.html.
+    rules = []
+    for policy, filenames in groups.items():
+        rules.extend([
+            f'<If "%{{REQUEST_URI}} =~ m#^/(?:{"|".join(filenames)})$#">',
+            '    Header unset Expires',
+            '    Header always unset Expires',
+            '    Header always unset Cache-Control',
+            f'    Header set Cache-Control "{policy}"',
+            '</If>',
+        ])
+    block = BEGIN + b'\n' + '\n'.join(rules).encode() + b'\n' + END
+    if BEGIN not in original and END not in original:
+        return original + (b'\n' if original and not original.endswith(b'\n') else b'') + block + b'\n'
+    if original.count(BEGIN) != 1 or original.count(END) != 1:
+        raise ValueError('Ambiguous cache markers')
+    match = re.search(rb'(?ms)^' + BEGIN + rb'\r?\n.*?^' + END + rb'(?=\r?$)', original)
+    if not match:
+        raise ValueError('Invalid cache markers')
+    return original[:match.start()] + block + original[match.end():]
 
 
 def digest(path):
@@ -64,12 +110,29 @@ def install(root, state, stage, confirm):
             continue
         changes.append((name, target, backup))
 
+    # Never accept .htaccess from the archive or record it as a removable site file.
+    config = root / '.htaccess'
+    if config.is_symlink() or (config.exists() and not config.is_file()):
+        raise ValueError('Unsafe .htaccess')
+    original = config.read_bytes() if config.exists() else b''
+    updated = cache_config(original, incoming)
+    if updated != original:
+        backup = stage / 'old' / '.htaccess'
+        if config.exists():
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(config, backup)
+        staged = stage / 'new' / '.htaccess'
+        staged.write_bytes(updated)
+        staged.chmod(config.stat().st_mode & 0o777 if config.exists() else 0o644)
+        # Install last so reversed rollback restores hosting rules first.
+        changes.append(('.htaccess', config, backup))
+
     applied = []
     try:
         for name, target, backup in changes:
             target.parent.mkdir(parents=True, exist_ok=True)
             applied.append((target, backup))
-            if name in incoming:
+            if name == '.htaccess' or name in incoming:
                 os.replace(stage / 'new' / name, target)
             else:
                 target.unlink()

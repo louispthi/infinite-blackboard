@@ -69,7 +69,7 @@ def navigation(page):
         page.reload()
         assert page.locator('html').get_attribute('lang') == lang
         cv = page.locator('[data-cv]').get_attribute('href')
-        assert cv.endswith(f'-{lang.upper()}.pdf')
+        assert cv.split('?')[0].endswith(f'-{lang.upper()}.pdf')
         assert page.request.get(page.url + cv).body().startswith(b'%PDF')
         page.click('#map')
         page.click('.place[data-stop="paths"]')
