@@ -50,7 +50,6 @@ def files():
 def make_package(site):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
-        built = {}
         for name, data in site.items():
             archive.writestr(name, data)
     return buffer.getvalue()
@@ -73,9 +72,10 @@ def verify(item):
     if policy and name and not name.endswith('.html'):
         url = versioned(url, content)
     with tempfile.NamedTemporaryFile() as headers:
+        retries = ['--retry', '2', '--retry-max-time', '20'] if name else []
         live = subprocess.check_output([
-            'curl', '--fail', '--silent', '--show-error', '--retry', '2', '--max-time', '10',
-            '--retry-max-time', '20', '--dump-header', headers.name, url,
+            'curl', '--fail', '--silent', '--show-error', *retries, '--max-time', '10',
+            '--dump-header', headers.name, url,
         ])
         if live != content:
             raise RuntimeError('Live file mismatch: ' + url)
@@ -104,8 +104,10 @@ def publish(ssh):
         if remote.stdout.readline() != b'READY\n':
             raise RuntimeError('Server staging failed')
         # Closing stdin without confirmation asks the host to restore its backup.
+        # Detect a rejected .htaccess before starting retries or waiting on other files.
+        verify(('', site['index.html']))
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
-            list(pool.map(verify, [*site.items(), ('', site['index.html'])]))
+            list(pool.map(verify, site.items()))
         output, _ = remote.communicate(b'CONFIRM\n')
         if remote.returncode or b'Published and verified' not in output:
             raise RuntimeError('Server did not confirm publication')

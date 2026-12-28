@@ -1,3 +1,6 @@
+import os
+import re
+from unittest.mock import patch
 import tempfile
 import unittest
 import zipfile
@@ -104,3 +107,24 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.publish({'index.html': 'new'})
         self.assertEqual((self.root / 'index.html').read_text(), 'first')
+
+    def test_exact_cache_scope(self):
+        self.publish({'index.html': 'home', 'board.js': 'app', 'assets/mark.png': 'logo'})
+        config = (self.root / '.htaccess').read_text()
+        patterns = re.findall(r'<If "%\{REQUEST_URI\} =~ m#([^#]+)#">', config)
+        for path in ('/', '/index.html', '/board.js', '/assets/mark.png'):
+            self.assertEqual(sum(bool(re.search(p, path)) for p in patterns), 1, path)
+        for path in ('/other/index.html', '/other/board.js', '/mark.png', '/boardXjs',
+                     '/other/assets/mark.png', '/assets/mark.png/extra', '/insights.php'):
+            self.assertFalse(any(re.search(p, path) for p in patterns), path)
+
+    def test_host_rules_installed_last_and_restored_first(self):
+        original = (self.root / '.htaccess').read_bytes()
+        with patch('scripts.release.os.replace', wraps=os.replace) as replace:
+            def reject():
+                raise RuntimeError('server error')
+            with self.assertRaisesRegex(RuntimeError, 'server error'):
+                self.publish({'index.html': 'new', 'board.js': 'app'}, reject)
+            targets = [call.args[1].name for call in replace.call_args_list]
+        self.assertEqual(targets, ['board.js', 'index.html', '.htaccess', '.htaccess', 'index.html', 'old.png'])
+        self.assertEqual((self.root / '.htaccess').read_bytes(), original)

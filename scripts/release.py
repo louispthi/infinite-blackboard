@@ -30,19 +30,20 @@ def cache_config(original, names):
     for name in sorted(names):
         policy = cache_policy(name)
         if policy:
-            filename = Path(name).name
-            if not re.fullmatch(r'[A-Za-z0-9_.-]+', filename):
+            if not re.fullmatch(r'[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*', name):
                 raise ValueError('Invalid cache filename')
-            groups.setdefault(policy, []).append(re.escape(filename))
+            groups.setdefault(policy, []).append(re.escape(name))
+            if name == 'index.html':
+                groups[policy].append('')  # DirectoryIndex may expose / or /index.html.
     rules = []
     for policy, filenames in groups.items():
         rules.extend([
-            f'<FilesMatch "^(?:{"|".join(filenames)})$">',
+            f'<If "%{{REQUEST_URI}} =~ m#^/(?:{"|".join(filenames)})$#">',
             '    Header unset Expires',
             '    Header always unset Expires',
             '    Header always unset Cache-Control',
             f'    Header set Cache-Control "{policy}"',
-            '</FilesMatch>',
+            '</If>',
         ])
     block = BEGIN + b'\n' + '\n'.join(rules).encode() + b'\n' + END
     if BEGIN not in original and END not in original:
@@ -123,7 +124,8 @@ def install(root, state, stage, confirm):
         staged = stage / 'new' / '.htaccess'
         staged.write_bytes(updated)
         staged.chmod(config.stat().st_mode & 0o777 if config.exists() else 0o644)
-        changes.insert(0, ('.htaccess', config, backup))
+        # Install last so reversed rollback restores hosting rules first.
+        changes.append(('.htaccess', config, backup))
 
     applied = []
     try:

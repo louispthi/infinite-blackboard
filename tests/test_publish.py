@@ -68,3 +68,9 @@ class WebsiteTests(unittest.TestCase):
         for header in ('', 'Cache-Control: public, max-age=604800', 'Cache-Control: public, max-age=3600\nCache-Control: private'):
             with self.assertRaisesRegex(RuntimeError, 'Cache-Control mismatch'):
                 verify_headers('script', policy, ('HTTP/2 200\n' + header).encode())
+
+    @patch('scripts.publish.subprocess.check_output', return_value=b'error')
+    def test_homepage_probe_has_no_retries(self, curl):
+        with self.assertRaisesRegex(RuntimeError, 'Live file mismatch'):
+            verify(('', b'home'))
+        self.assertNotIn('--retry', curl.call_args.args[0])
